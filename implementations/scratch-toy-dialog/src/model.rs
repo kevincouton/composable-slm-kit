@@ -91,7 +91,12 @@ fn project(input: &Tensor, weight: &Var) -> Result<Tensor> {
         .ok_or_else(|| Error::new("projection input must have a dimension"))?;
     let output_size = weight.dim(0)?;
     let rows = input.elem_count() / input_size;
-    let output = input.reshape((rows, input_size))?.matmul(&weight.t()?)?;
+    let input = input.reshape((rows, input_size))?;
+    let weight = weight.t()?;
+    let output = (0..rows)
+        .map(|row| input.narrow(0, row, 1)?.matmul(&weight))
+        .collect::<candle_core::Result<Vec<_>>>()?;
+    let output = Tensor::cat(&output, 0)?;
     *output_shape.last_mut().expect("nonempty shape") = output_size;
     Ok(output.reshape(output_shape)?)
 }
@@ -502,3 +507,6 @@ impl ToyModel {
         Ok(generated)
     }
 }
+
+#[cfg(test)]
+mod tests;

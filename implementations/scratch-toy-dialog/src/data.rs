@@ -170,7 +170,87 @@ fn validate_conversation(conversations: &[Turn]) -> Result<()> {
 }
 
 fn canonical_bytes(value: &Value) -> Vec<u8> {
-    serde_json::to_vec(value).expect("JSON values are serializable")
+    try_canonical_bytes(value).expect("tokenizer definitions are canonical JSON")
+}
+
+fn try_canonical_bytes(value: &Value) -> Result<Vec<u8>> {
+    fn write(value: &Value, output: &mut Vec<u8>) -> Result<()> {
+        match value {
+            Value::Null => output.extend_from_slice(b"null"),
+            Value::Bool(value) => output.extend_from_slice(if *value { b"true" } else { b"false" }),
+            Value::Number(number) => {
+                let raw = number.to_string();
+                if raw.contains(['.', 'e', 'E']) {
+                    let value: f64 = raw.parse().map_err(|_| Error::new("invalid JSON float"))?;
+                    if !value.is_finite() {
+                        return Err(Error::new("non-finite float cannot be canonical JSON"));
+                    }
+                    let shortest = serde_json::Number::from_f64(value)
+                        .expect("finite float")
+                        .to_string();
+                    if let Some(index) = shortest.find(['e', 'E']) {
+                        let exponent: i32 = shortest[index + 1..]
+                            .parse()
+                            .expect("shortest-float exponent is numeric");
+                        output.extend_from_slice(
+                            format!("{}e{exponent:+03}", &shortest[..index]).as_bytes(),
+                        );
+                    } else if value != 0.0 && value.abs() < 0.0001 {
+                        let (sign, digits) = shortest
+                            .strip_prefix('-')
+                            .map_or(("", shortest.as_str()), |v| ("-", v));
+                        let first = digits
+                            .find(|c| c != '0' && c != '.')
+                            .expect("nonzero float");
+                        let mantissa = digits[first..].trim_end_matches('0');
+                        let exponent = 1 - first as i32;
+                        let (leading, trailing) = mantissa.split_at(1);
+                        let mantissa = if trailing.is_empty() {
+                            leading.to_owned()
+                        } else {
+                            format!("{leading}.{trailing}")
+                        };
+                        output.extend_from_slice(
+                            format!("{sign}{mantissa}e{exponent:+03}").as_bytes(),
+                        );
+                    } else {
+                        output.extend_from_slice(shortest.as_bytes());
+                    }
+                } else if raw == "-0" {
+                    output.push(b'0');
+                } else {
+                    output.extend_from_slice(raw.as_bytes());
+                }
+            }
+            Value::String(value) => serde_json::to_writer(output, value)?,
+            Value::Array(values) => {
+                output.push(b'[');
+                for (index, value) in values.iter().enumerate() {
+                    if index != 0 {
+                        output.push(b',');
+                    }
+                    write(value, output)?;
+                }
+                output.push(b']');
+            }
+            Value::Object(values) => {
+                output.push(b'{');
+                for (index, (key, value)) in values.iter().enumerate() {
+                    if index != 0 {
+                        output.push(b',');
+                    }
+                    serde_json::to_writer(&mut *output, key)?;
+                    output.push(b':');
+                    write(value, output)?;
+                }
+                output.push(b'}');
+            }
+        }
+        Ok(())
+    }
+    let mut output = Vec::new();
+    write(value, &mut output)?;
+    Ok(output)
 }
 
 fn contextual(path: &Path, line: usize, detail: impl std::fmt::Display) -> Error {
@@ -223,7 +303,7 @@ pub fn split_documents(
         if !row.is_object() {
             return Err(Error::new("record must be a JSON object"));
         }
-        let digest = Sha256::digest(canonical_bytes(row));
+        let digest = Sha256::digest(try_canonical_bytes(row)?);
         let fraction = digest
             .iter()
             .rev()
@@ -324,3 +404,6 @@ pub fn sft_batch(
         .collect::<Result<Vec<_>>>()?;
     make_batch(encoded, max_seq_len)
 }
+
+#[cfg(test)]
+mod tests;
