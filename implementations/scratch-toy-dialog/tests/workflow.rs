@@ -336,21 +336,33 @@ fn malformed_flags_and_missing_inputs_exit_two_concisely() {
 fn run_succeeds_with_network_disabled() {
     let directory = TempDir::new();
     let output = directory.join("offline");
-    let result = Command::new("unshare")
+    let direct = Command::new("unshare")
         .args(["-n", binary(), "run", "--output"])
         .arg(&output)
         .args(["--steps", "1"])
         .env("OMP_NUM_THREADS", "2")
         .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    if !result.status.success()
-        && (stderr.contains("Operation not permitted") || stderr.contains("not found"))
+        .expect("network isolation is mandatory: failed to launch unshare");
+    let direct_stderr = String::from_utf8_lossy(&direct.stderr);
+    let result = if !direct.status.success()
+        && (direct_stderr.contains("Operation not permitted")
+            || direct_stderr.contains("Permission denied"))
     {
-        eprintln!("network namespace unavailable: {stderr}");
-        return;
-    }
-    assert!(result.status.success(), "offline run failed: {stderr}");
+        Command::new("sudo")
+            .args(["-n", "unshare", "-n", binary(), "run", "--output"])
+            .arg(&output)
+            .args(["--steps", "1"])
+            .env("OMP_NUM_THREADS", "2")
+            .output()
+            .expect("network isolation is mandatory: failed to launch sudo unshare")
+    } else {
+        direct
+    };
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        result.status.success(),
+        "network isolation is mandatory; offline run failed: {stderr}"
+    );
     let summary: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(summary["status"], "ok");
     assert_valid_evaluation(&output);

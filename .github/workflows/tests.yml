@@ -29,8 +29,8 @@ jobs:
           CARGO_BUILD_JOBS: "2"
           PYTHONDONTWRITEBYTECODE: "1"
           PYTHONPATH: ${{ github.workspace }}/tests
-          # Skip namespace re-exec in CI; sitecustomize denies Python sockets.
-          TOY_SLM_NETWORK_NAMESPACE: "1"
+          # Native smoke re-executes through a fresh root-owned network namespace.
+          TOY_SLM_UNSHARE_SUDO: "1"
         run: python -m unittest discover -s tests -v
 
   native:
@@ -49,10 +49,10 @@ jobs:
           OMP_NUM_THREADS: "2"
           CARGO_BUILD_JOBS: "2"
         run: cargo test --locked --offline -- --test-threads=1
-      - name: Run native smoke offline
+      - name: Run native smoke in fresh network namespace
         working-directory: implementations/scratch-toy-dialog
         env:
           OMP_NUM_THREADS: "2"
           CARGO_BUILD_JOBS: "2"
-          TOY_SLM_NETWORK_NAMESPACE: "1"
+          TOY_SLM_UNSHARE_SUDO: "1"
         run: bash scripts/smoke.sh

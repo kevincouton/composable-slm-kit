@@ -6,9 +6,64 @@ export OMP_NUM_THREADS=2
 export CARGO_BUILD_JOBS=2
 
 if [[ "${TOY_SLM_NETWORK_NAMESPACE:-0}" != "1" ]]; then
-    exec unshare -n env TOY_SLM_NETWORK_NAMESPACE=1 OMP_NUM_THREADS=2 \
-        CARGO_BUILD_JOBS=2 bash "$ROOT/scripts/smoke.sh" "$@"
+    PARENT_NETNS="$(readlink /proc/self/ns/net)" || {
+        printf '%s\n' 'smoke: error: cannot read parent network namespace identity' >&2
+        exit 1
+    }
+    UNSHARE=(unshare)
+    if [[ "${TOY_SLM_UNSHARE_SUDO:-0}" == "1" ]]; then
+        UNSHARE=(sudo -n unshare)
+    fi
+    if "${UNSHARE[@]}" -n true; then
+        :
+    else
+        status=$?
+        printf 'smoke: error: failed to establish native network isolation (exit %s)\n' "$status" >&2
+        exit "$status"
+    fi
+    if "${UNSHARE[@]}" -n env "PATH=$PATH" "HOME=$HOME" \
+        TOY_SLM_NETWORK_NAMESPACE=1 TOY_SLM_PARENT_NETNS="$PARENT_NETNS" \
+        OMP_NUM_THREADS=2 CARGO_BUILD_JOBS=2 bash "$ROOT/scripts/smoke.sh" "$@"; then
+        exit 0
+    else
+        status=$?
+        printf 'smoke: error: isolated native smoke failed (exit %s)\n' "$status" >&2
+        exit "$status"
+    fi
 fi
+
+python3 - <<'PY_ISOLATION'
+import os
+import socket
+import sys
+
+
+def fail(message):
+    print(f"smoke: error: native network isolation invalid: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+parent = os.environ.get("TOY_SLM_PARENT_NETNS")
+if not parent:
+    fail("missing parent network namespace identity")
+try:
+    current = os.readlink("/proc/self/ns/net")
+except OSError as error:
+    fail(f"cannot read current network namespace identity: {error}")
+if current == parent:
+    fail("network namespace identity did not change")
+
+probe = socket.socket()
+probe.settimeout(0.25)
+try:
+    probe.connect(("192.0.2.1", 9))
+except OSError:
+    pass
+else:
+    fail("outbound socket connection succeeded")
+finally:
+    probe.close()
+PY_ISOLATION
 
 cargo build --manifest-path "$ROOT/Cargo.toml" --locked --offline
 BINARY="${TOY_SLM_BIN:-$ROOT/target/debug/toy-slm}"

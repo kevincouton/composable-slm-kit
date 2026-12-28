@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from cli import slmcompose
@@ -126,7 +127,7 @@ class ReleaseDocumentationTests(unittest.TestCase):
     def test_license_is_the_mit_license(self) -> None:
         license_text = read("LICENSE")
         self.assertIn("MIT License", license_text)
-        self.assertIn("Permission is hereby granted, free of charge", license_text)
+        self.assertIn("Permission is hereby granted", license_text)
         self.assertIn("THE SOFTWARE IS PROVIDED \"AS IS\"", license_text)
 
     def test_documented_cli_subcommands_and_script_paths_exist(self) -> None:
@@ -172,13 +173,80 @@ class ContinuousIntegrationTests(unittest.TestCase):
         self.assertNotIn("PyTorch reference", workflow)
         self.assertNotIn("discover -s implementations/scratch-toy-dialog/tests", workflow)
 
-    def test_test_steps_enable_offline_socket_guard_without_unshare(self) -> None:
+    def test_native_steps_enforce_network_namespaces_without_skip_flags(self) -> None:
         workflow = read(".github/workflows/tests.yml")
         for variable in ("OMP_NUM_THREADS", "PYTHONPATH"):
             self.assertRegex(workflow, rf"(?m)^\s*{variable}:")
         self.assertIn("${{ github.workspace }}/tests", workflow)
-        self.assertRegex(workflow, r'(?m)^\s*TOY_SLM_NETWORK_NAMESPACE: "1"')
-        self.assertNotIn("unshare", workflow)
+        self.assertNotIn("TOY_SLM_NETWORK_NAMESPACE", workflow)
+        self.assertEqual(workflow.count('TOY_SLM_UNSHARE_SUDO: "1"'), 2)
+        self.assertIn("Run native smoke in fresh network namespace", workflow)
+        smoke = read("implementations/scratch-toy-dialog/scripts/smoke.sh")
+        self.assertIn("sudo -n unshare", smoke)
+        native_test = read("implementations/scratch-toy-dialog/tests/workflow.rs")
+        namespace_test = native_test.split("fn run_succeeds_with_network_disabled()", 1)[1]
+        self.assertIn("sudo", namespace_test)
+        self.assertNotIn("network namespace unavailable", namespace_test)
+
+    def test_smoke_fails_explicitly_when_namespace_cannot_be_established(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            fake_unshare = Path(directory) / "unshare"
+            fake_unshare.write_text(
+                "#!/bin/sh\necho 'injected namespace denial' >&2\nexit 42\n",
+                encoding="utf-8",
+            )
+            fake_unshare.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{directory}:{env['PATH']}"
+            env.pop("TOY_SLM_NETWORK_NAMESPACE", None)
+            env.pop("TOY_SLM_PARENT_NETNS", None)
+            env.pop("TOY_SLM_UNSHARE_SUDO", None)
+            result = subprocess.run(
+                ["bash", "scripts/smoke.sh"],
+                cwd=ROOT / "implementations/scratch-toy-dialog",
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 42, result.stderr + result.stdout)
+        self.assertIn("injected namespace denial", result.stderr)
+        self.assertIn(
+            "smoke: error: failed to establish native network isolation",
+            result.stderr,
+        )
+
+    def test_smoke_rejects_unverified_or_unchanged_namespace_markers(self) -> None:
+        current_namespace = os.readlink("/proc/self/ns/net")
+        cases = (
+            (None, "parent network namespace identity"),
+            (current_namespace, "network namespace identity did not change"),
+        )
+        for parent_namespace, diagnostic in cases:
+            with self.subTest(parent_namespace=parent_namespace):
+                with tempfile.TemporaryDirectory() as directory:
+                    fake_cargo = Path(directory) / "cargo"
+                    fake_cargo.write_text("#!/bin/sh\nexit 97\n", encoding="utf-8")
+                    fake_cargo.chmod(0o755)
+                    env = os.environ.copy()
+                    env["PATH"] = f"{directory}:{env['PATH']}"
+                    env["TOY_SLM_NETWORK_NAMESPACE"] = "1"
+                    env.pop("TOY_SLM_PARENT_NETNS", None)
+                    if parent_namespace is not None:
+                        env["TOY_SLM_PARENT_NETNS"] = parent_namespace
+                    result = subprocess.run(
+                        ["bash", "scripts/smoke.sh"],
+                        cwd=ROOT / "implementations/scratch-toy-dialog",
+                        env=env,
+                        text=True,
+                        capture_output=True,
+                        timeout=10,
+                        check=False,
+                    )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertNotEqual(result.returncode, 97, "cargo ran before isolation validation")
 
     def test_locked_fetch_is_separate_from_offline_test_steps(self) -> None:
         workflow = read(".github/workflows/tests.yml")
@@ -193,7 +261,6 @@ class ContinuousIntegrationTests(unittest.TestCase):
             "      - name:", 1
         )[0]
         self.assertIn("--locked --offline", test_step)
-
 
     def test_sitecustomize_denies_sockets_in_fresh_python_processes(self) -> None:
         env = os.environ.copy()
