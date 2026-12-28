@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -589,6 +590,7 @@ class QualityGateTests(unittest.TestCase):
             (implementation / "scripts/smoke.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
             slmcompose.validate_repository(root)
 
+@unittest.skipIf(importlib.util.find_spec("torch") is None, "reference smoke requires PyTorch")
 class ImplementedSmokeTests(unittest.TestCase):
     def test_implemented_blueprint_smoke_dispatches_to_reference_script(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

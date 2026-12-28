@@ -22,7 +22,7 @@ REQUIRED_REPORT_FIELDS = {
 
 def run_cli(*args, timeout=30):
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT / "src")
+    env["PYTHONPATH"] = os.pathsep.join((str(ROOT / "src"), str(ROOT.parent.parent / "tests")))
     env["OMP_NUM_THREADS"] = "2"
     return subprocess.run(
         [sys.executable, "-m", "toy_slm.cli", *map(str, args)],

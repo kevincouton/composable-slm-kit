@@ -1,0 +1,19 @@
+# Notices and inspiration
+
+`composable-slm-kit` is an original decision toolkit and reference implementation.
+It is not a MiniMind fork and does not redistribute MiniMind.
+
+MiniMind provided conceptual inspiration for a legible tokenizer-to-chat learning
+journey. The inspected fork was <https://github.com/simajinghua/minimind> at commit
+`04b56ea86c48411c7c83914cd2a81a1f7a5ad522`; its canonical parent is
+<https://github.com/jingyaogong/minimind>.
+No MiniMind source code or other assets are copied, vendored, or redistributed here.
+No MiniMind text, weights, datasets, templates, images, or brand assets are included.
+Referenced projects retain their own licenses and terms.
+
+The repository's original code and documentation are available under the MIT
+License in `LICENSE`. The original synthetic fixtures under
+`implementations/scratch-toy-dialog/data/` have the separate CC0 dedication recorded
+in that directory's `PROVENANCE.md`. Data, base models, generated outputs, and
+third-party components can each have independent licenses and usage terms; users
+must review those terms for their own applications.

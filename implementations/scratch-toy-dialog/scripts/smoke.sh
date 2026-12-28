@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYTHON="${PYTHON:-/root/composable-slm-kit/.venv/bin/python}"
 export OMP_NUM_THREADS=2
-export PYTHONPATH="$ROOT/src"
+export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
 
 if [[ "${TOY_SLM_NETWORK_NAMESPACE:-0}" != "1" ]]; then

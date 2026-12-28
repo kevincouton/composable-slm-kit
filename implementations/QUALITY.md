@@ -1,0 +1,66 @@
+# Implementation quality rules
+
+These rules are release gates, not aspirations. The zero-dependency decision layer
+and each PyTorch implementation remain separately testable.
+
+## Required rules
+
+1. **Original, scoped work.** Keep repository code/text under MIT and fixture
+   dedications explicit. Do not copy upstream source, weights, corpora, templates,
+   images, or brand assets. Review third-party terms independently.
+2. **Honest status.** A blueprint is `implemented` only when its manifest entry is
+   `proven`, the expected directory and smoke script exist, tests pass, and a
+   readable nonempty `docs/PERF.md` records observed evidence. Otherwise it remains
+   planned in both places and in both README matrices.
+3. **Test first.** Add failing behavioral contracts before implementation. Cover
+   success, malformed input, mismatch rejection, and boundary behavior with real
+   artifacts rather than claims about mocks.
+4. **No test network.** Install dependencies first. Actively deny sockets in every
+   Python test process; the Linux recorded gate additionally uses `unshare -n`.
+   Never require URL reachability, hub downloads, or remote code.
+5. **Pinned reference environment.** Keep `requirements-smoke.txt` exact and record
+   Python, PyTorch, NumPy, OS, CPU, thread setting, commands, runtimes, and results.
+6. **Strict input validation.** Validate JSONL schema, roles, turn order, nonempty
+   content, configuration dimensions, and generation limits with concise errors.
+   Dataset errors include file and line, not full record contents.
+7. **Stable data semantics.** Split at document level using the specified stable
+   SHA-256 partition. Preserve exact input bytes and SHA-256 digests. Apply one
+   versioned conversation template with assistant-only SFT targets.
+8. **Canonical artifacts.** Use sorted, compact UTF-8 JSON without NaN for
+   digest-covered objects. Use SHA-256 for exact file bytes and canonical object
+   bytes. Write checkpoints atomically in the destination directory and load strictly.
+9. **Explicit compatibility.** Require tokenizer fingerprint, template version,
+   model configuration, stage, and parent lineage to match. SFT must reject a
+   missing, null, or changed parent before optimization.
+10. **Exact resume.** Checkpoint only at synchronized optimizer boundaries. Persist
+    model, optimizer, scheduler, cursors, data-order digest, accumulation state, and
+    applicable RNG states. Prove uninterrupted and resumed CPU final states equal.
+11. **Honest evaluation.** Use held-out documents, exact supervised-token weighting,
+    overflow-safe perplexity, fixed prompts/settings, raw token IDs, and environment
+    records. Toy results are smoke evidence only.
+12. **Bounded claims.** Document only commands actually exercised and performance
+    actually measured. Do not claim cross-version/hardware bitwise equality, general
+    quality, safety, external benchmark results, or unimplemented execution paths.
+13. **Thin scaffolding.** Generated projects pin the full kit commit, contain no
+    secrets or absolute server paths, refuse non-empty destinations, and never clone
+    or download during verification.
+14. **Local links and commands.** Keep release files nonempty, local Markdown links
+    resolvable, status matrices synchronized, and documented CLI subcommands valid.
+15. **Clean delivery.** Inspect the diff, run whitespace/static checks, execute every
+    root quick-start command, and leave generated outputs outside the commit.
+
+## Complete recorded gate
+
+From the repository root, with dependencies preinstalled:
+
+```sh
+python scripts/quality_gate.py
+unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s tests -v
+unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s implementations/scratch-toy-dialog/tests -v
+PYTHON="$(command -v python)" bash implementations/scratch-toy-dialog/scripts/smoke.sh
+```
+
+CI uses the Python socket guard instead of requiring `unshare`; its dependency
+installation step is separate from the offline test steps. A release is ready only
+when both suites, repository validation, standalone smoke, quick-start verification,
+and manual editorial review all pass.

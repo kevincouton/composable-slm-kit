@@ -1,0 +1,214 @@
+"""Release documentation, command, status, link, and CI contracts."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+
+from cli import slmcompose
+
+
+ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_FILES = (
+    "LICENSE",
+    "NOTICE",
+    ".gitignore",
+    "README.md",
+    "docs/problem-discovery.md",
+    "docs/composable-seams.md",
+    "docs/evaluation-and-reproducibility.md",
+    "implementations/README.md",
+    "implementations/QUALITY.md",
+    "implementations/scratch-toy-dialog/README.md",
+    ".github/workflows/tests.yml",
+)
+MARKDOWN_FILES = (
+    "README.md",
+    "docs/problem-discovery.md",
+    "docs/composable-seams.md",
+    "docs/evaluation-and-reproducibility.md",
+    "implementations/README.md",
+    "implementations/QUALITY.md",
+    "implementations/scratch-toy-dialog/README.md",
+    "implementations/scratch-toy-dialog/docs/PERF.md",
+    "implementations/scratch-toy-dialog/data/PROVENANCE.md",
+)
+
+
+def read(relative: str) -> str:
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def shell_blocks(text: str) -> list[str]:
+    return re.findall(r"```(?:sh|bash)\n(.*?)```", text, flags=re.DOTALL)
+
+
+class ReleaseDocumentationTests(unittest.TestCase):
+    def test_required_release_files_are_nonempty_utf8(self) -> None:
+        missing = []
+        empty = []
+        for relative in REQUIRED_FILES:
+            path = ROOT / relative
+            if not path.is_file():
+                missing.append(relative)
+                continue
+            if not path.read_text(encoding="utf-8").strip():
+                empty.append(relative)
+        self.assertEqual(missing, [], "missing release files")
+        self.assertEqual(empty, [], "empty release files")
+
+    def test_local_markdown_links_resolve(self) -> None:
+        broken = []
+        for relative in MARKDOWN_FILES:
+            document = ROOT / relative
+            if not document.is_file():
+                continue
+            for target in re.findall(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", read(relative)):
+                target = target.split(maxsplit=1)[0].strip("<>")
+                if target.startswith(("https://", "http://", "mailto:", "#")):
+                    continue
+                path_text = target.partition("#")[0]
+                if path_text and not (document.parent / path_text).resolve().exists():
+                    broken.append(f"{relative}: {target}")
+        self.assertEqual(broken, [])
+
+    def test_readme_status_tables_exactly_match_blueprints_and_manifest(self) -> None:
+        blueprints = {
+            entry["id"]: entry
+            for entry in json.loads(read("blueprints/archetypes.json"))["archetypes"]
+        }
+        manifest = {
+            entry["archetype"]: entry
+            for entry in json.loads(read("implementations/manifest.json"))["implementations"]
+        }
+        for relative in ("README.md", "implementations/README.md"):
+            text = read(relative)
+            for archetype, blueprint in blueprints.items():
+                with self.subTest(document=relative, archetype=archetype):
+                    row = re.findall(
+                        rf"^\|\s*`{re.escape(archetype)}`\s*\|\s*([^|\s]+)\s*\|\s*([^|\s]+)\s*\|\s*$",
+                        text,
+                        flags=re.MULTILINE,
+                    )
+                    self.assertEqual(
+                        row,
+                        [(blueprint["implementation_status"], manifest[archetype]["status"])],
+                    )
+
+    def test_notice_records_conceptual_inspiration_and_exact_source_pin(self) -> None:
+        notice = read("NOTICE")
+        self.assertIn("https://github.com/simajinghua/minimind", notice)
+        self.assertIn("https://github.com/jingyaogong/minimind", notice)
+        self.assertIn("04b56ea86c48411c7c83914cd2a81a1f7a5ad522", notice)
+        self.assertRegex(notice, r"(?i)conceptual")
+        self.assertRegex(notice, r"(?i)no minimind .*copied")
+
+    def test_license_is_the_mit_license(self) -> None:
+        license_text = read("LICENSE")
+        self.assertIn("MIT License", license_text)
+        self.assertIn("Permission is hereby granted, free of charge", license_text)
+        self.assertIn("THE SOFTWARE IS PROVIDED \"AS IS\"", license_text)
+
+    def test_documented_cli_subcommands_and_script_paths_exist(self) -> None:
+        repository_parser = slmcompose.build_parser()
+        subparser_actions = [
+            action for action in repository_parser._actions
+            if isinstance(action, argparse._SubParsersAction)
+        ]
+        self.assertEqual(len(subparser_actions), 1)
+        repository_commands = set(subparser_actions[0].choices)
+        reference_source = read("implementations/scratch-toy-dialog/src/toy_slm/cli.py")
+        reference_commands = set(re.findall(r'subparsers\.add_parser\("([^"]+)"', reference_source))
+        self.assertEqual(
+            reference_commands,
+            {"pretrain", "sft", "evaluate", "generate"},
+        )
+        errors = []
+        for relative in MARKDOWN_FILES:
+            if not (ROOT / relative).is_file():
+                continue
+            for block in shell_blocks(read(relative)):
+                logical_block = block.replace("\\\n", " ")
+                for command in re.findall(r"python(?:3)?\s+cli/slmcompose\.py\s+([a-z][a-z-]*)", logical_block):
+                    if command not in repository_commands:
+                        errors.append(f"{relative}: unknown repository command {command}")
+                for command in re.findall(r"python(?:3)?\s+-m\s+toy_slm\.cli\s+([a-z][a-z-]*)", logical_block):
+                    if command not in reference_commands:
+                        errors.append(f"{relative}: unknown reference command {command}")
+                for script in re.findall(r"(?:bash|python(?:3)?)\s+((?:implementations/|scripts/)[^\s]+\.(?:sh|py))", logical_block):
+                    if not (ROOT / relative).parent.joinpath(script).resolve().is_file() and not (ROOT / script).is_file():
+                        errors.append(f"{relative}: missing script {script}")
+        self.assertEqual(errors, [])
+
+
+class ContinuousIntegrationTests(unittest.TestCase):
+    def test_workflow_covers_python_312_both_suites_and_pinned_dependencies(self) -> None:
+        workflow = read(".github/workflows/tests.yml")
+        self.assertIn('python-version: "3.12"', workflow)
+        self.assertIn("python -m unittest discover -s tests -v", workflow)
+        self.assertIn(
+            "python -m unittest discover -s implementations/scratch-toy-dialog/tests -v",
+            workflow,
+        )
+        self.assertIn("implementations/scratch-toy-dialog/requirements-smoke.txt", workflow)
+        self.assertRegex(workflow, r"python -m pip install .*requirements-smoke\.txt")
+
+    def test_test_steps_enable_offline_socket_guard_without_unshare(self) -> None:
+        workflow = read(".github/workflows/tests.yml")
+        for variable in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "OMP_NUM_THREADS", "PYTHONPATH"):
+            self.assertRegex(workflow, rf"(?m)^\s*{variable}:")
+        self.assertIn("${{ github.workspace }}/tests", workflow)
+        self.assertRegex(workflow, r'(?m)^\s*TOY_SLM_NETWORK_NAMESPACE: "1"')
+        self.assertNotIn("unshare", workflow)
+
+    def test_dependency_installation_does_not_inherit_offline_socket_guard(self) -> None:
+        workflow = read(".github/workflows/tests.yml")
+        self.assertNotIn("\nenv:\n", workflow.split("jobs:", 1)[0])
+        install_step = workflow.split("- name: Install pinned CPU dependencies", 1)[1].split(
+            "      - name:", 1
+        )[0]
+        self.assertNotIn("PYTHONPATH", install_step)
+        self.assertNotIn("HF_HUB_OFFLINE", install_step)
+
+    def test_sitecustomize_denies_sockets_in_fresh_python_processes(self) -> None:
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT / "tests")
+        probe = r'''
+import socket
+import sitecustomize
+assert sitecustomize.SOCKETS_DISABLED is True
+operations = (
+    lambda: socket.create_connection(("192.0.2.1", 9), timeout=0.01),
+    lambda: socket.socket().connect(("192.0.2.1", 9)),
+    lambda: socket.getaddrinfo("example.invalid", 443),
+)
+for operation in operations:
+    try:
+        operation()
+    except OSError:
+        pass
+    else:
+        raise AssertionError("network operation was not denied")
+print("sockets disabled")
+'''
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=ROOT,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.stdout.strip(), "sockets disabled")
+
+
+if __name__ == "__main__":
+    unittest.main()
