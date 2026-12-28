@@ -15,6 +15,7 @@ CATALOG = "catalog/components.json"
 BLUEPRINTS = "blueprints/archetypes.json"
 MANIFEST = "implementations/manifest.json"
 OUTPUT = "docs/data.json"
+INTEGER_PATTERN = r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"
 
 
 def _load(root: Path, relative: str) -> dict[str, Any]:
@@ -67,6 +68,8 @@ def _measurement(
 
 
 def _integer(value: str) -> int:
+    if re.fullmatch(INTEGER_PATTERN, value) is None:
+        raise ValueError(f"malformed integer measurement: {value!r}")
     return int(value.replace(",", ""))
 
 
@@ -109,14 +112,14 @@ def parse_perf(text: str, document: str) -> dict[str, Any]:
         "release_binary_bytes": _measurement(
             lines,
             "Release binary",
-            rf"[0-9][0-9,]* bytes \({decimal} MiB\)",
+            rf"{INTEGER_PATTERN} bytes \({decimal} MiB\)",
             lambda value: _integer(value.split(" ", 1)[0]),
         ),
         "direct_runtime_crates": _measurement(
-            lines, "Direct runtime crates", r"[0-9][0-9,]*", _integer
+            lines, "Direct runtime crates", INTEGER_PATTERN, _integer
         ),
         "non_test_rust_loc": _measurement(
-            lines, "Non-test Rust LOC", r"[0-9][0-9,]*", _integer
+            lines, "Non-test Rust LOC", INTEGER_PATTERN, _integer
         ),
     }
     return {

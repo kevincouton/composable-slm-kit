@@ -36,6 +36,13 @@ def load(relative: str) -> dict:
     return json.loads((ROOT / relative).read_text(encoding="utf-8"))
 
 
+def assert_no_data_drift(test: unittest.TestCase, committed: Path) -> None:
+    test.assertEqual(
+        committed.read_bytes(),
+        generate_site.render_data(generate_site.build_data()).encode("utf-8"),
+    )
+
+
 def make_repository(root: Path, perf: str = VALID_PERF) -> None:
     components = [
         {"id": "datasets", "layer": "data", "pairings": ["transformers"]},
@@ -196,6 +203,9 @@ class SiteDataTests(unittest.TestCase):
             "malformed measurement": VALID_PERF.replace(
                 "| Release binary | 4,894,256 bytes", "| Release binary | many bytes"
             ),
+            "malformed comma grouping": VALID_PERF.replace(
+                "4,894,256 bytes", "4,89,4,256 bytes"
+            ),
         }
         for name, perf in cases.items():
             with self.subTest(case=name), tempfile.TemporaryDirectory() as directory:
@@ -235,10 +245,15 @@ class SiteDataTests(unittest.TestCase):
     def test_committed_data_has_no_generator_drift(self) -> None:
         committed = ROOT / "docs/data.json"
         self.assertTrue(committed.is_file(), "generated docs/data.json is missing")
-        self.assertEqual(
-            committed.read_text(encoding="utf-8"),
-            generate_site.render_data(generate_site.build_data()),
-        )
+        assert_no_data_drift(self, committed)
+
+    def test_crlf_drift_fails_byte_for_byte_comparison(self) -> None:
+        rendered = generate_site.render_data(generate_site.build_data()).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            drifted = Path(directory) / "data.json"
+            drifted.write_bytes(rendered.replace(b"\n", b"\r\n"))
+            with self.assertRaises(AssertionError):
+                assert_no_data_drift(self, drifted)
 
 
 if __name__ == "__main__":
