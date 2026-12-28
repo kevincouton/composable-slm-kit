@@ -14,12 +14,15 @@ release evidence. Planned rows are decision recipes with no implementation direc
 ## Proven reference
 
 `scratch-toy-dialog` demonstrates original byte tokenization, strict JSONL parsing,
-assistant-only masks, a tiny dense decoder, pretraining, SFT, exact CPU resume,
-checkpoint lineage, held-out evaluation, and greedy generation. It runs entirely on
-local synthetic fixtures and does not download a model or corpus.
+assistant-only masks, a tiny dense Rust + Candle decoder, pretraining, SFT, exact CPU
+resume, SafeTensors checkpoint lineage, token-weighted held-out evaluation, and cached
+greedy generation. One `toy-slm` binary runs entirely on local synthetic fixtures and
+does not invoke Python, download a model, or fetch a corpus.
 
-Use the [reference README](scratch-toy-dialog/README.md) for setup and exact commands.
-Its smoke numbers demonstrate execution mechanics, not general model quality.
+Use the [native reference README](scratch-toy-dialog/README.md) for stable-Rust setup
+and exact commands. Its [measured evidence](scratch-toy-dialog/docs/PERF.md) covers
+correctness, runtimes, memory, sizes, dependencies, and the archived Python baseline.
+Smoke numbers demonstrate execution mechanics, not general model quality.
 
 ## Planned recipes
 

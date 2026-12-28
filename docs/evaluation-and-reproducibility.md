@@ -61,14 +61,14 @@ and removes its temporary outputs.
 
 GitHub Actions does not depend on `unshare`. It puts `tests/` on `PYTHONPATH`, so
 `sitecustomize.py` actively denies socket connection, datagram sending, and name
-resolution in the runner and child Python processes. Offline hub variables are also set. The
-zero-dependency job runs repository tests on Python 3.12; the reference job installs
-the pinned CPU wheels first, then runs the PyTorch suite with sockets disabled.
+resolution in the runner and child Python processes. The repository job runs on Python
+3.12 and exercises native smoke dispatch. The native job installs stable Rust, fetches
+the exact locked crates, then runs `cargo test --locked --offline` and native smoke.
 
 ## Evidence and release discipline
 
 The observed environment, exact commands, runtimes, test counts, and toy metrics are
-in the reference [PERF record](../implementations/scratch-toy-dialog/docs/PERF.md).
+in the native reference [PERF record](../implementations/scratch-toy-dialog/docs/PERF.md).
 Those numbers apply only to that recorded environment and bundled-fixture smoke run.
 
 A blueprint becomes implemented/proven only with its implementation directory,

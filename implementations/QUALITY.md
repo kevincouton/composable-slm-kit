@@ -1,7 +1,7 @@
 # Implementation quality rules
 
 These rules are release gates, not aspirations. The zero-dependency decision layer
-and each PyTorch implementation remain separately testable.
+and each native implementation remain separately testable.
 
 ## Required rules
 
@@ -16,10 +16,13 @@ and each PyTorch implementation remain separately testable.
    success, malformed input, mismatch rejection, and boundary behavior with real
    artifacts rather than claims about mocks.
 4. **No test network.** Install dependencies first. Actively deny sockets in every
-   Python test process; the Linux recorded gate additionally uses `unshare -n`.
-   Never require URL reachability, hub downloads, or remote code.
-5. **Pinned reference environment.** Keep `requirements-smoke.txt` exact and record
-   Python, PyTorch, NumPy, OS, CPU, thread setting, commands, runtimes, and results.
+   Python test process; native workflow tests and the recorded Linux gate additionally
+   use `unshare -n` where permitted. Never require URL reachability, hub downloads,
+   or remote code.
+5. **Pinned native environment.** Keep `Cargo.lock` committed, use stable Rust and
+   `cargo test --locked --offline`, and record Rust, Candle, OS, CPU, thread setting,
+   commands, runtimes, memory, and results. The archived Python baseline has its own
+   pinned environment record.
 6. **Strict input validation.** Validate JSONL schema, roles, turn order, nonempty
    content, configuration dimensions, and generation limits with concise errors.
    Dataset errors include file and line, not full record contents.
@@ -28,13 +31,14 @@ and each PyTorch implementation remain separately testable.
    versioned conversation template with assistant-only SFT targets.
 8. **Canonical artifacts.** Use sorted, compact UTF-8 JSON without NaN for
    digest-covered objects. Use SHA-256 for exact file bytes and canonical object
-   bytes. Write checkpoints atomically in the destination directory and load strictly.
+   bytes. Write checkpoints and JSON summaries atomically in the destination
+   directory and load checkpoints strictly.
 9. **Explicit compatibility.** Require tokenizer fingerprint, template version,
    model configuration, stage, and parent lineage to match. SFT must reject a
    missing, null, or changed parent before optimization.
 10. **Exact resume.** Checkpoint only at synchronized optimizer boundaries. Persist
     model, optimizer, scheduler, cursors, data-order digest, accumulation state, and
-    applicable RNG states. Prove uninterrupted and resumed CPU final states equal.
+    owned RNG state/position. Prove uninterrupted and resumed CPU final states equal.
 11. **Honest evaluation.** Use held-out documents, exact supervised-token weighting,
     overflow-safe perplexity, fixed prompts/settings, raw token IDs, and environment
     records. Toy results are smoke evidence only.
@@ -51,16 +55,31 @@ and each PyTorch implementation remain separately testable.
 
 ## Complete recorded gate
 
-From the repository root, with dependencies preinstalled:
+From the repository root, after `cargo fetch --locked` has populated the native crate
+cache:
 
 ```sh
 python scripts/quality_gate.py
 unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s tests -v
-unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s implementations/scratch-toy-dialog/tests -v
-PYTHON="$(command -v python)" bash implementations/scratch-toy-dialog/scripts/smoke.sh
+(cd implementations/scratch-toy-dialog && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)
+bash implementations/scratch-toy-dialog/scripts/smoke.sh
 ```
 
-CI uses the Python socket guard instead of requiring `unshare`; its dependency
-installation step is separate from the offline test steps. A release is ready only
-when both suites, repository validation, standalone smoke, quick-start verification,
-and manual editorial review all pass.
+CI uses the Python socket guard instead of requiring `unshare`; its locked dependency
+fetch is separate from offline native test steps. A release is ready only when the
+repository and native suites, repository validation, standalone smoke, quick-start
+verification, and manual editorial review all pass. The smoke validates final native
+artifacts, metrics, environment/RSS fields, and deterministic generation, then removes
+its temporary outputs.
+
+## Evidence and release discipline
+
+The observed environment, exact commands, runtimes, test counts, and toy metrics are
+in the reference [PERF record](scratch-toy-dialog/docs/PERF.md). Those numbers apply
+only to that recorded environment and bundled-fixture smoke run.
+
+A blueprint becomes implemented/proven only with its implementation directory,
+manifest entry, passing tests, nonempty observed `PERF.md`, and a verified smoke
+script. Planned status remains explicit. Release review must also compare prose and
+quick-start commands with observed behavior; JSON consistency alone cannot prove
+editorial accuracy or model quality.

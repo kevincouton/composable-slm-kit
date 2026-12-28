@@ -137,12 +137,10 @@ class ReleaseDocumentationTests(unittest.TestCase):
         ]
         self.assertEqual(len(subparser_actions), 1)
         repository_commands = set(subparser_actions[0].choices)
-        reference_source = read("implementations/scratch-toy-dialog/src/toy_slm/cli.py")
-        reference_commands = set(re.findall(r'subparsers\.add_parser\("([^"]+)"', reference_source))
-        self.assertEqual(
-            reference_commands,
-            {"pretrain", "sft", "evaluate", "generate"},
-        )
+        native_source = read("implementations/scratch-toy-dialog/src/main.rs")
+        native_commands = {'run', 'generate'}
+        for command in native_commands:
+            self.assertIn(f'Some("{command}")', native_source)
         errors = []
         for relative in MARKDOWN_FILES:
             if not (ROOT / relative).is_file():
@@ -152,9 +150,9 @@ class ReleaseDocumentationTests(unittest.TestCase):
                 for command in re.findall(r"python(?:3)?\s+cli/slmcompose\.py\s+([a-z][a-z-]*)", logical_block):
                     if command not in repository_commands:
                         errors.append(f"{relative}: unknown repository command {command}")
-                for command in re.findall(r"python(?:3)?\s+-m\s+toy_slm\.cli\s+([a-z][a-z-]*)", logical_block):
-                    if command not in reference_commands:
-                        errors.append(f"{relative}: unknown reference command {command}")
+                for command in re.findall(r"(?:target/(?:release|debug)/)?toy-slm\s+([a-z][a-z-]*)", logical_block):
+                    if command not in native_commands:
+                        errors.append(f"{relative}: unknown native command {command}")
                 for script in re.findall(r"(?:bash|python(?:3)?)\s+((?:implementations/|scripts/)[^\s]+\.(?:sh|py))", logical_block):
                     if not (ROOT / relative).parent.joinpath(script).resolve().is_file() and not (ROOT / script).is_file():
                         errors.append(f"{relative}: missing script {script}")
@@ -162,33 +160,40 @@ class ReleaseDocumentationTests(unittest.TestCase):
 
 
 class ContinuousIntegrationTests(unittest.TestCase):
-    def test_workflow_covers_python_312_both_suites_and_pinned_dependencies(self) -> None:
+    def test_workflow_covers_python_stable_rust_and_locked_offline_native_gates(self) -> None:
         workflow = read(".github/workflows/tests.yml")
         self.assertIn('python-version: "3.12"', workflow)
         self.assertIn("python -m unittest discover -s tests -v", workflow)
-        self.assertIn(
-            "python -m unittest discover -s implementations/scratch-toy-dialog/tests -v",
-            workflow,
-        )
-        self.assertIn("implementations/scratch-toy-dialog/requirements-smoke.txt", workflow)
-        self.assertRegex(workflow, r"python -m pip install .*requirements-smoke\.txt")
+        self.assertIn("uses: dtolnay/rust-toolchain@stable", workflow)
+        self.assertIn("cargo fetch --manifest-path implementations/scratch-toy-dialog/Cargo.toml --locked", workflow)
+        self.assertIn("cargo test --locked --offline -- --test-threads=1", workflow)
+        self.assertIn("bash scripts/smoke.sh", workflow)
+        self.assertNotIn("requirements-smoke.txt", workflow)
+        self.assertNotIn("PyTorch reference", workflow)
+        self.assertNotIn("discover -s implementations/scratch-toy-dialog/tests", workflow)
 
     def test_test_steps_enable_offline_socket_guard_without_unshare(self) -> None:
         workflow = read(".github/workflows/tests.yml")
-        for variable in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "OMP_NUM_THREADS", "PYTHONPATH"):
+        for variable in ("OMP_NUM_THREADS", "PYTHONPATH"):
             self.assertRegex(workflow, rf"(?m)^\s*{variable}:")
         self.assertIn("${{ github.workspace }}/tests", workflow)
         self.assertRegex(workflow, r'(?m)^\s*TOY_SLM_NETWORK_NAMESPACE: "1"')
         self.assertNotIn("unshare", workflow)
 
-    def test_dependency_installation_does_not_inherit_offline_socket_guard(self) -> None:
+    def test_locked_fetch_is_separate_from_offline_test_steps(self) -> None:
         workflow = read(".github/workflows/tests.yml")
         self.assertNotIn("\nenv:\n", workflow.split("jobs:", 1)[0])
-        install_step = workflow.split("- name: Install pinned CPU dependencies", 1)[1].split(
+        fetch_steps = workflow.split("- name: Fetch locked native dependencies")[1:]
+        self.assertEqual(len(fetch_steps), 2)
+        for fetch_step in fetch_steps:
+            body = fetch_step.split("      - name:", 1)[0]
+            self.assertIn("cargo fetch", body)
+            self.assertNotIn("PYTHONPATH", body)
+        test_step = workflow.split("- name: Run native tests offline", 1)[1].split(
             "      - name:", 1
         )[0]
-        self.assertNotIn("PYTHONPATH", install_step)
-        self.assertNotIn("HF_HUB_OFFLINE", install_step)
+        self.assertIn("--locked --offline", test_step)
+
 
     def test_sitecustomize_denies_sockets_in_fresh_python_processes(self) -> None:
         env = os.environ.copy()

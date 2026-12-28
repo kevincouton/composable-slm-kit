@@ -77,7 +77,7 @@ same-directory temporary file and atomic replacement; loads are strict.
 A training checkpoint exists only at an optimizer-step boundary after gradient
 synchronization. It includes model and optimizer tensors, scheduler state, global
 step, epoch, next document cursor, zero microbatch cursor, accumulation count,
-seeded data-order digest, and Python/PyTorch/CUDA RNG state when applicable. Resume
+seeded data-order digest, and the owned native RNG state and position. Resume
 restores this state and continues at the next unconsumed document.
 
 ## Evaluation seam

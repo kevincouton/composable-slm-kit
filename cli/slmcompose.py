@@ -523,7 +523,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
             return 4
         smoke_script = kit_root / "implementations" / blueprint["id"] / "scripts" / "smoke.sh"
         env = os.environ.copy()
-        env["PYTHON"] = sys.executable
         try:
             result = subprocess.run(
                 ["bash", str(smoke_script)],

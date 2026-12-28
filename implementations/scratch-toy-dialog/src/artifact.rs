@@ -133,6 +133,12 @@ pub fn canonical_json_bytes(value: &Value) -> Result<Vec<u8>> {
     try_canonical_bytes(value)
 }
 
+pub fn write_json_atomic(path: impl AsRef<Path>, value: &Value) -> Result<()> {
+    let mut bytes = canonical_json_bytes(value)?;
+    bytes.push(10);
+    atomic_write(path.as_ref(), &bytes)
+}
+
 pub fn sha256_file(path: impl AsRef<Path>) -> Result<String> {
     let path = path.as_ref();
     let mut file =

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
 import os
@@ -592,7 +591,6 @@ class QualityGateTests(unittest.TestCase):
             (implementation / "scripts/smoke.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
             slmcompose.validate_repository(root)
 
-@unittest.skipIf(importlib.util.find_spec("torch") is None, "reference smoke requires PyTorch")
 class ImplementedSmokeTests(unittest.TestCase):
     def test_implemented_smoke_nonzero_child_exits_four_with_diagnostics(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -644,7 +642,7 @@ class ImplementedSmokeTests(unittest.TestCase):
                     self.assertIn("Smoke execution failed", stderr.getvalue())
                     self.assertIn(str(error), stderr.getvalue())
 
-    def test_implemented_blueprint_smoke_dispatches_to_reference_script(self) -> None:
+    def test_implemented_blueprint_smoke_dispatches_to_native_script(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory) / "project"
             scaffold = run_cli(
