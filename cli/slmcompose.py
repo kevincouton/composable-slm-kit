@@ -418,7 +418,8 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
     return 0
 
 
-def load_project(project_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+def load_project(project_dir: Path) -> dict[str, Any]:
+    """Load and validate project-local input before consulting any checkout."""
     project = read_json(project_dir / "slm-project.json")
     for relative in REQUIRED_PROJECT_FILES[1:]:
         path = project_dir / relative
@@ -434,8 +435,8 @@ def load_project(project_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     }
     if not required <= project.keys():
         raise UserError(f"Project manifest is missing fields: {sorted(required - project.keys())}")
-    if type(project["schema_version"]) is not int:
-        raise UserError("schema_version must be an integer")
+    if type(project["schema_version"]) is not int or project["schema_version"] != 1:
+        raise UserError("schema_version must be the integer 1")
     if not isinstance(project["kit_version"], str) or not project["kit_version"].strip():
         raise UserError("kit_version must be a non-empty string")
     if not isinstance(project["project_name"], str) or not project["project_name"].strip():
@@ -444,7 +445,14 @@ def load_project(project_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
         raise UserError("archetype must be a string")
     if not isinstance(project["kit_commit"], str) or not COMMIT_RE.fullmatch(project["kit_commit"]):
         raise UserError("kit_commit must be a full 40-character lowercase Git commit")
-    blueprints = blueprint_map()
+    return project
+
+
+def validate_project_blueprint(
+    project_dir: Path, project: dict[str, Any], kit_root: Path
+) -> dict[str, Any]:
+    """Apply blueprint and fixture contracts from the effective pinned checkout."""
+    blueprints = blueprint_map(kit_root)
     archetype = project["archetype"]
     if archetype not in blueprints:
         raise UserError(f"Unknown project archetype: {archetype}")
@@ -467,14 +475,13 @@ def load_project(project_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
                 raise UserError(f"Invalid JSON in {path} line {line_number}") from error
             if not isinstance(record, dict):
                 raise UserError(f"Expected an object in {path} line {line_number}")
-    return project, blueprints[archetype]
+    return blueprints[archetype]
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
     project_dir = Path(args.project).expanduser().resolve()
-    project, blueprint = load_project(project_dir)
-    validate_repository(ROOT)
     kit_root = Path(os.environ.get("SLMCOMPOSE_KIT_ROOT") or ROOT).expanduser().resolve()
+    project = load_project(project_dir)
     try:
         actual_commit = current_kit_commit(kit_root)
         if actual_commit != project["kit_commit"]:
@@ -485,8 +492,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
     except KitError as error:
         print(str(error), file=sys.stderr)
         return 3
-    if kit_root != ROOT:
-        validate_repository(kit_root)
+    blueprint = validate_project_blueprint(project_dir, project, kit_root)
+    validate_repository(kit_root)
     if args.smoke:
         if blueprint["implementation_status"] == "planned":
             print(f"implementation not available for planned blueprint {blueprint['id']}", file=sys.stderr)

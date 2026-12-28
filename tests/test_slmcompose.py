@@ -384,6 +384,41 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("verified", result.stdout.lower())
 
+    def test_verify_uses_effective_pinned_kit_root_for_repository_data(self) -> None:
+        scaffold = self.scaffold()
+        self.assertEqual(scaffold.returncode, 0, scaffold.stderr)
+        copied_root = self.base / "copied-cli"
+        (copied_root / "cli").mkdir(parents=True)
+        copied_cli = copied_root / "cli" / "slmcompose.py"
+        copied_cli.write_bytes(CLI.read_bytes())
+        for relative, value in (
+            ("catalog/components.json", {"components": []}),
+            ("blueprints/archetypes.json", {"archetypes": []}),
+            ("implementations/manifest.json", {"implementations": []}),
+        ):
+            target = copied_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(value), encoding="utf-8")
+        env = os.environ.copy()
+        env["SLMCOMPOSE_KIT_ROOT"] = str(ROOT)
+        result = subprocess.run(
+            [sys.executable, str(copied_cli), "verify", str(self.project)],
+            text=True, capture_output=True, env=env, timeout=20, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "verified")
+
+    def test_verify_requires_schema_version_one(self) -> None:
+        scaffold = self.scaffold()
+        self.assertEqual(scaffold.returncode, 0, scaffold.stderr)
+        path = self.project / "slm-project.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["schema_version"] = 2
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        result = run_cli("verify", str(self.project))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("schema_version", result.stderr)
+
     def test_verify_malformed_project_exits_two(self) -> None:
         self.project.mkdir()
         (self.project / "slm-project.json").write_text("{not-json", encoding="utf-8")
