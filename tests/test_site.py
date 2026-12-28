@@ -363,7 +363,7 @@ class StaticPageTests(unittest.TestCase):
         self.assertEqual(meta.get("og:type"), "website")
         self.assertTrue(meta.get("og:title"))
         self.assertTrue(meta.get("og:description"))
-        self.assertEqual(meta.get("twitter:card"), "summary")
+        self.assertEqual(meta.get("twitter:card"), "summary_large_image")
 
     def test_responsive_grid_readable_type_and_local_font_stacks(self) -> None:
         self.assertIn("display: grid", self.html)
@@ -406,7 +406,10 @@ class StaticPageTests(unittest.TestCase):
         self.assertIn("blueprint.generation_boundary", self.script)
         self.assertIn("blueprint.claim_limits", self.script)
         self.assertIn("Planned · decision only · no observed evidence", self.script)
-        self.assertNotIn("jepa-encoder", re.sub(r"<script>.*</script>", "", self.html, flags=re.DOTALL))
+        static_html = re.sub(
+            r"<script(?:\s[^>]*)?>.*?</script>", "", self.html, flags=re.DOTALL
+        )
+        self.assertNotIn("jepa-encoder", static_html)
 
     def test_evidence_separates_tests_and_smoke_with_exact_source_links(self) -> None:
         page_text = " ".join(self.parser.text)
@@ -420,6 +423,53 @@ class StaticPageTests(unittest.TestCase):
         self.assertIn("evidence.document", self.script)
         self.assertIn("https://github.com/kevincouton/composable-slm-kit/blob/", self.script)
         self.assertIn("No observed evidence for planned blueprints", page_text)
+
+    def test_incoming_seo_and_llms_match_native_single_page_architecture(self) -> None:
+        meta = {
+            attrs.get("property", attrs.get("name")): attrs.get("content")
+            for tag, attrs in self.parser.tags if tag == "meta"
+        }
+        self.assertEqual(meta.get("og:site_name"), "composable-slm-kit")
+        self.assertEqual(
+            meta.get("og:image"),
+            "https://opengraph.githubassets.com/1/kevincouton/composable-slm-kit",
+        )
+        alternate = [
+            attrs for tag, attrs in self.parser.tags
+            if tag == "link" and attrs.get("rel") == "alternate"
+        ]
+        self.assertEqual(len(alternate), 1)
+        self.assertEqual(alternate[0].get("href"), "./llms.txt")
+
+        blocks = re.findall(
+            r'<script type="application/ld\+json">(.*?)</script>',
+            self.html,
+            flags=re.DOTALL,
+        )
+        payloads = [json.loads(block) for block in blocks]
+        sources = [item for item in payloads if item.get("@type") == "SoftwareSourceCode"]
+        self.assertEqual(len(sources), 1)
+        languages = {item["name"] for item in sources[0]["programmingLanguage"]}
+        self.assertEqual(languages, {"Rust", "Python"})
+        structured = json.dumps(payloads)
+        self.assertIn("six blueprints", structured)
+        self.assertIn("jepa-encoder", structured)
+        self.assertNotIn("PyTorch", structured)
+
+        llms = (ROOT / "docs/llms.txt").read_text(encoding="utf-8")
+        self.assertIn("Rust + Candle", llms)
+        self.assertIn("six", llms.lower())
+        for blueprint in (
+            "scratch-toy-dialog", "sft-existing-slm", "domain-lora",
+            "preference-dpo", "logit-distillation", "jepa-encoder",
+        ):
+            self.assertIn(blueprint, llms)
+        self.assertNotIn("CPU PyTorch reference", llms)
+        for superseded_page in (
+            "problem-discovery.html", "composable-seams.html",
+            "evaluation-and-reproducibility.html", "reference.html", "evidence.html",
+        ):
+            self.assertNotIn(superseded_page, llms)
 
     def test_no_remote_assets_nested_cards_or_animation_dependency(self) -> None:
         for tag, attrs in self.parser.tags:

@@ -1,0 +1,29 @@
+# composable-slm-kit
+
+> Decide which small language model to build, compose a minimal open-source stack, and inspect an exact-commit native reference pipeline.
+
+The kit defines six blueprints. Only `scratch-toy-dialog` is implemented/proven: a corrected stable Rust + Candle CPU workflow on bundled CC0 toy fixtures. The other five, including planned non-generative `jepa-encoder`, have no observed runtime evidence. `verify --smoke` on a planned blueprint exits 4 (`implementation not available`). Toy metrics are mechanics evidence, not model quality.
+
+## Project site and source data
+
+- [Project overview](https://kevincouton.github.io/composable-slm-kit/): six blueprint cards, the 9-layer component catalog, accessible filtering, and exact-commit native evidence.
+- [Joined catalog data](https://kevincouton.github.io/composable-slm-kit/data.json): deterministic output from `tools/generate_site.py`, including null evidence for every planned blueprint.
+- [Plain-text project summary](https://kevincouton.github.io/composable-slm-kit/llms.txt): this document.
+
+## Repository and native reference
+
+- [GitHub repository](https://github.com/kevincouton/composable-slm-kit): Python 3.12+ standard-library decision CLI `cli/slmcompose.py` plus the Rust native flagship.
+- [Native reference guide](https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/README.md): stable-Rust setup, locked offline tests, network-isolated smoke, and CLI commands.
+- [Observed native evidence](https://github.com/kevincouton/composable-slm-kit/blob/f2ae1241a77feb9552f008bdde0205b69a4cdda7/implementations/scratch-toy-dialog/docs/PERF.md): corrected source and binary provenance, commands, runtimes, memory, artifact sizes, and toy metrics.
+- [License](https://github.com/kevincouton/composable-slm-kit/blob/main/LICENSE): MIT for original code and docs; CC0 for bundled original fixture texts.
+
+The corrected benchmark source is commit `f2ae1241a77feb9552f008bdde0205b69a4cdda7`. On the recorded host, ten measured runs followed one warmup: canonical median 2.58 s, standalone four-token generation median 0.05 s, and worst canonical RSS 16.86 MiB. These host-specific measurements do not establish model quality or production readiness.
+
+## Blueprint status
+
+- `scratch-toy-dialog`: blueprint `implemented`, manifest `proven`. Adopt instead: Adopt an existing SLM when the goal is assistant utility rather than learning training mechanics.
+- `sft-existing-slm`: blueprint `planned`, manifest `planned`. Adopt instead: Adopt an instruction-tuned SLM if it already meets held-out task and safety requirements.
+- `domain-lora`: blueprint `planned`, manifest `planned`. Adopt instead: Prefer retrieval or an existing domain model when either meets the measured requirement without adaptation.
+- `preference-dpo`: blueprint `planned`, manifest `planned`. Adopt instead: Keep the SFT model or adopt an existing aligned model when preference data or measured benefit is absent.
+- `logit-distillation`: blueprint `planned`, manifest `planned`. Adopt instead: Use the teacher or an existing small model when compatible logits are unavailable or distillation shows no measured benefit.
+- `jepa-encoder`: blueprint `planned`, manifest `planned`. Adopt instead: Adopt an existing text encoder when it meets the measured downstream requirement without a representation-learning experiment.
