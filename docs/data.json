@@ -1,0 +1,576 @@
+{
+  "blueprints": [
+    {
+      "adopt_instead": "Adopt an existing SLM when the goal is assistant utility rather than learning training mechanics.",
+      "evaluation_requirements": [
+        "Held-out token loss and fixed greedy generations.",
+        "Toy results labeled as smoke evidence rather than model-quality evidence."
+      ],
+      "evidence": {
+        "benchmark_source_commit": "8c1b613449531d912c27053d2cb0d81f78bc9ad5",
+        "document": "implementations/scratch-toy-dialog/docs/PERF.md",
+        "measurements": {
+          "canonical_run_median_seconds": 3.03,
+          "direct_runtime_crates": 5,
+          "four_token_generation_median_seconds": 0.065,
+          "non_test_rust_loc": 2726,
+          "release_binary_bytes": 4894256,
+          "worst_canonical_run_rss_mib": 16.77
+        },
+        "recorded_date": "2026-12-28",
+        "release_binary_sha256": "481e994ad8c356bd31a424a534ae240443ee20c763635e119ddba4280fb62ce9"
+      },
+      "hardware_assumptions": [
+        "A CPU is sufficient for the planned tiny reference smoke run."
+      ],
+      "id": "scratch-toy-dialog",
+      "implementation": {
+        "archetype": "scratch-toy-dialog",
+        "dir": "implementations/scratch-toy-dialog",
+        "id": "scratch-toy-dialog",
+        "status": "proven"
+      },
+      "implementation_status": "implemented",
+      "minimum_data_schema": {
+        "conversation_record": {
+          "conversations": "ordered role/content turns"
+        },
+        "format": "JSONL",
+        "pretrain_record": {
+          "text": "non-empty string"
+        }
+      },
+      "prerequisites": [
+        "An original or appropriately licensed toy corpus.",
+        "Explicit tokenizer, template, and checkpoint lineage contracts."
+      ],
+      "required_fixtures": [
+        "data/pretrain.jsonl",
+        "data/sft.jsonl"
+      ],
+      "required_layers": {
+        "artifacts": [
+          "safetensors"
+        ],
+        "data": [
+          "datasets"
+        ],
+        "evaluation": [
+          "lm-evaluation-harness"
+        ],
+        "model": [
+          "transformers"
+        ],
+        "tokenization": [
+          "tokenizers"
+        ],
+        "training": [
+          "pytorch"
+        ]
+      },
+      "when_not_to_choose": [
+        "Useful general assistant behavior is the immediate goal.",
+        "A compatible pretrained model already satisfies the task."
+      ],
+      "when_to_choose": [
+        "The goal is to learn tokenizer-to-chat mechanics on a tiny original corpus.",
+        "No pretrained base is available and a small architecture experiment is acceptable."
+      ]
+    },
+    {
+      "adopt_instead": "Adopt an instruction-tuned SLM if it already meets held-out task and safety requirements.",
+      "evaluation_requirements": [
+        "Compare held-out conversation loss and fixed prompts against the base.",
+        "Record checkpoint lineage, template version, and decoding settings."
+      ],
+      "evidence": null,
+      "hardware_assumptions": [
+        "Hardware depends on the selected base; optimizer state and activations must fit the training device."
+      ],
+      "id": "sft-existing-slm",
+      "implementation": {
+        "archetype": "sft-existing-slm",
+        "dir": "implementations/sft-existing-slm",
+        "id": "sft-existing-slm",
+        "status": "planned"
+      },
+      "implementation_status": "planned",
+      "minimum_data_schema": {
+        "conversation_record": {
+          "conversations": "ordered role/content turns"
+        },
+        "format": "JSONL"
+      },
+      "prerequisites": [
+        "An identified pretrained base with compatible tokenizer and chat template.",
+        "Rights to use the base model and conversation data."
+      ],
+      "required_fixtures": [
+        "data/sft.jsonl"
+      ],
+      "required_layers": {
+        "artifacts": [
+          "safetensors"
+        ],
+        "data": [
+          "datasets"
+        ],
+        "evaluation": [
+          "lm-evaluation-harness"
+        ],
+        "model": [
+          "transformers"
+        ],
+        "preference": [
+          "trl"
+        ],
+        "tokenization": [
+          "tokenizers"
+        ],
+        "training": [
+          "pytorch"
+        ]
+      },
+      "when_not_to_choose": [
+        "No compatible base checkpoint can be identified.",
+        "The objective is domain knowledge adaptation rather than conversational supervision."
+      ],
+      "when_to_choose": [
+        "A compatible pretrained base needs supervised conversational behavior.",
+        "Conversation records with the target roles and responses are available."
+      ]
+    },
+    {
+      "adopt_instead": "Prefer retrieval or an existing domain model when either meets the measured requirement without adaptation.",
+      "evaluation_requirements": [
+        "Compare the adapter against the frozen base on held-out domain examples.",
+        "Check general-behavior regression where that behavior matters."
+      ],
+      "evidence": null,
+      "hardware_assumptions": [
+        "LoRA reduces trainable state but still requires memory for base weights and activations."
+      ],
+      "id": "domain-lora",
+      "implementation": {
+        "archetype": "domain-lora",
+        "dir": "implementations/domain-lora",
+        "id": "domain-lora",
+        "status": "planned"
+      },
+      "implementation_status": "planned",
+      "minimum_data_schema": {
+        "domain_record": {
+          "text": "non-empty domain text"
+        },
+        "format": "JSONL"
+      },
+      "prerequisites": [
+        "An identified base checkpoint and architecture supported by the adapter method.",
+        "A held-out domain set and reviewed data and base-model terms."
+      ],
+      "required_fixtures": [
+        "data/domain.jsonl"
+      ],
+      "required_layers": {
+        "adaptation": [
+          "peft"
+        ],
+        "artifacts": [
+          "safetensors"
+        ],
+        "data": [
+          "datasets"
+        ],
+        "evaluation": [
+          "lm-evaluation-harness"
+        ],
+        "model": [
+          "transformers"
+        ],
+        "tokenization": [
+          "tokenizers"
+        ],
+        "training": [
+          "pytorch"
+        ]
+      },
+      "when_not_to_choose": [
+        "No base checkpoint is available.",
+        "The required behavior is already available through retrieval or prompting."
+      ],
+      "when_to_choose": [
+        "A compatible base needs domain adaptation with limited trainable parameters.",
+        "Domain text or supervised domain examples and an evaluation set are available."
+      ]
+    },
+    {
+      "adopt_instead": "Keep the SFT model or adopt an existing aligned model when preference data or measured benefit is absent.",
+      "evaluation_requirements": [
+        "Compare the SFT parent and DPO result on held-out preferences and task prompts.",
+        "Monitor degeneration and retain exact data and parent lineage."
+      ],
+      "evidence": null,
+      "hardware_assumptions": [
+        "DPO commonly needs policy and reference-model state; memory depends on the selected implementation."
+      ],
+      "id": "preference-dpo",
+      "implementation": {
+        "archetype": "preference-dpo",
+        "dir": "implementations/preference-dpo",
+        "id": "preference-dpo",
+        "status": "planned"
+      },
+      "implementation_status": "planned",
+      "minimum_data_schema": {
+        "format": "JSONL",
+        "preference_record": {
+          "chosen": "preferred response",
+          "rejected": "dispreferred response"
+        }
+      },
+      "prerequisites": [
+        "A recorded SFT parent checkpoint and compatible tokenizer/template.",
+        "Reviewed chosen/rejected pairs; this blueprint is offline DPO, not reinforcement learning."
+      ],
+      "required_fixtures": [
+        "data/preferences.jsonl"
+      ],
+      "required_layers": {
+        "artifacts": [
+          "safetensors"
+        ],
+        "data": [
+          "datasets"
+        ],
+        "evaluation": [
+          "lm-evaluation-harness"
+        ],
+        "model": [
+          "transformers"
+        ],
+        "preference": [
+          "trl"
+        ],
+        "tokenization": [
+          "tokenizers"
+        ],
+        "training": [
+          "pytorch"
+        ]
+      },
+      "when_not_to_choose": [
+        "The starting checkpoint has not completed SFT.",
+        "Only conversations without chosen/rejected pairs are available."
+      ],
+      "when_to_choose": [
+        "An SFT checkpoint needs offline chosen/rejected preference optimization.",
+        "Preference pairs and a fixed evaluation protocol are available."
+      ]
+    },
+    {
+      "adopt_instead": "Use the teacher or an existing small model when compatible logits are unavailable or distillation shows no measured benefit.",
+      "evaluation_requirements": [
+        "Compare student and starting checkpoint on held-out task data.",
+        "Record teacher identity, token alignment, logits digest, and generation settings."
+      ],
+      "evidence": null,
+      "hardware_assumptions": [
+        "Teacher-logit storage and aligned batch tensors can require substantial disk and memory even when the teacher is not executed online."
+      ],
+      "id": "logit-distillation",
+      "implementation": {
+        "archetype": "logit-distillation",
+        "dir": "implementations/logit-distillation",
+        "id": "logit-distillation",
+        "status": "planned"
+      },
+      "implementation_status": "planned",
+      "minimum_data_schema": {
+        "distillation_record": {
+          "input_ids": "token IDs",
+          "teacher_logits": "aligned teacher logits"
+        },
+        "format": "versioned local artifact"
+      },
+      "prerequisites": [
+        "Teacher and student tokenizers with an explicit compatibility mapping.",
+        "Recorded teacher logits aligned to student tokens and permission to use both models."
+      ],
+      "required_fixtures": [
+        "data/distillation.jsonl"
+      ],
+      "required_layers": {
+        "artifacts": [
+          "safetensors"
+        ],
+        "data": [
+          "datasets"
+        ],
+        "evaluation": [
+          "lm-evaluation-harness"
+        ],
+        "model": [
+          "transformers"
+        ],
+        "tokenization": [
+          "tokenizers"
+        ],
+        "training": [
+          "pytorch"
+        ]
+      },
+      "when_not_to_choose": [
+        "Only teacher-generated text is available; that is sequence-level distillation.",
+        "Tokenizer mappings or vocabulary compatibility cannot be established."
+      ],
+      "when_to_choose": [
+        "Teacher logits are available for the exact student inputs.",
+        "Teacher and student tokenizers are demonstrably compatible."
+      ]
+    },
+    {
+      "adopt_instead": "Adopt an existing text encoder when it meets the measured downstream requirement without a representation-learning experiment.",
+      "claim_limits": "Better sample efficiency, representation quality, or speed is not guaranteed by JEPA; any such claim requires controlled measurements against explicit baselines.",
+      "evaluation_requirements": [
+        "Do not accept latent loss alone: diagnose collapse with per-dimension and aggregate embedding variance/statistics for context, target, and predicted embeddings across held-out batches, plus norm and degenerate-output checks.",
+        "Measure downstream utility with a frozen-encoder linear probe or retrieval evaluation on held-out data, with an explicit baseline and fixed protocol.",
+        "Record data spans/views, tokenizer and positional conditioning, EMA settings, seed, parameter count, compute measurements, and artifact lineage."
+      ],
+      "evidence": null,
+      "experiment_design": {
+        "conditioning": "Give the predictor positional and target conditioning so each prediction identifies the requested target span or view.",
+        "context_encoder": "A small context encoder embeds only the explicit context spans or views.",
+        "design_targets": [
+          "Parameter count, context length, batch size, and training steps are design targets to choose before the experiment, not observed values.",
+          "Compute, memory, wall time, and energy budgets are design targets to be measured during any future experiment; no measurement is claimed here."
+        ],
+        "objective": "Optimize latent prediction loss between predictions and stop-gradient target embeddings; this learns latent representations, not token generation.",
+        "predictor": "A predictor estimates target embeddings from the context representations.",
+        "target_encoder": "A stop-gradient EMA target encoder produces target embeddings; target-encoder parameters are updated by exponential moving average rather than backpropagation."
+      },
+      "generation_boundary": "JEPA is not an autoregressive text generator and does not replace the native scratch-toy-dialog flagship. If text generation is desired later, add a decoder or separate generative objective and evaluate it independently.",
+      "hardware_assumptions": [
+        "No hardware, parameter, compute, or runtime result is observed; all budgets are design targets to be measured in a future implementation."
+      ],
+      "id": "jepa-encoder",
+      "implementation": {
+        "archetype": "jepa-encoder",
+        "dir": "implementations/jepa-encoder",
+        "id": "jepa-encoder",
+        "status": "planned"
+      },
+      "implementation_status": "planned",
+      "minimum_data_schema": {
+        "format": "JSONL",
+        "jepa_record": {
+          "context_spans": "nonempty half-open [start, end) token spans or explicit views used as context",
+          "target_spans": "nonempty half-open [start, end) token spans or explicit views to predict, disjoint from context",
+          "text": "non-empty source text"
+        }
+      },
+      "prerequisites": [
+        "A versioned tokenizer and deterministic mapping from text to explicit context/target token spans or views.",
+        "A context encoder, predictor, stop-gradient EMA target encoder, and latent prediction objective with recorded configurations.",
+        "A held-out downstream task and fixed collapse diagnostics defined before training."
+      ],
+      "required_fixtures": [
+        "data/jepa.jsonl"
+      ],
+      "required_layers": {
+        "artifacts": [
+          "safetensors"
+        ],
+        "data": [
+          "datasets"
+        ],
+        "evaluation": [
+          "lm-evaluation-harness"
+        ],
+        "model": [
+          "transformers"
+        ],
+        "tokenization": [
+          "tokenizers"
+        ],
+        "training": [
+          "pytorch"
+        ]
+      },
+      "when_not_to_choose": [
+        "Autoregressive chat or text generation is the immediate goal.",
+        "A suitable existing encoder already meets the downstream task requirement.",
+        "Collapse diagnostics and downstream evaluation cannot be provided."
+      ],
+      "when_to_choose": [
+        "The goal is a small text-encoder representation-learning experiment rather than immediate text generation.",
+        "Text with explicit context/target spans or views and a held-out downstream evaluation are available."
+      ]
+    }
+  ],
+  "components": [
+    {
+      "hardware_notes": "CPU and disk/memory requirements depend on dataset size and format.",
+      "id": "datasets",
+      "layer": "data",
+      "license": "Apache-2.0",
+      "limitations": "Dataset rights, quality, and provenance remain the user's responsibility; the library does not supply them.",
+      "maturity": "mature",
+      "package": "datasets",
+      "pairings": [
+        "transformers",
+        "trl",
+        "lm-evaluation-harness"
+      ],
+      "repository_url": "https://github.com/huggingface/datasets",
+      "role": "Load, transform, and share datasets for machine-learning workflows."
+    },
+    {
+      "hardware_notes": "Tokenizer training is normally CPU-bound; corpus size drives time and memory.",
+      "id": "tokenizers",
+      "layer": "tokenization",
+      "license": "Apache-2.0",
+      "limitations": "A tokenizer does not include model weights; vocabulary and special tokens must match the checkpoint.",
+      "maturity": "mature",
+      "package": "tokenizers",
+      "pairings": [
+        "transformers",
+        "peft",
+        "trl"
+      ],
+      "repository_url": "https://github.com/huggingface/tokenizers",
+      "role": "Train and run tokenizers, including fast tokenizer implementations used by model libraries."
+    },
+    {
+      "hardware_notes": "CPU inference is possible for supported small models; memory and accelerator needs depend on architecture and checkpoint size.",
+      "id": "transformers",
+      "layer": "model",
+      "license": "Apache-2.0",
+      "limitations": "Model support and checkpoint licenses vary; library availability does not establish model quality or usage rights.",
+      "maturity": "mature",
+      "package": "transformers",
+      "pairings": [
+        "tokenizers",
+        "pytorch",
+        "peft",
+        "trl",
+        "safetensors"
+      ],
+      "repository_url": "https://github.com/huggingface/transformers",
+      "role": "Provide model definitions, pretrained-model loading, tokenization interfaces, and inference APIs."
+    },
+    {
+      "hardware_notes": "Runs on CPU and supported accelerators; training memory depends on model, batch, sequence length, and optimizer state.",
+      "id": "pytorch",
+      "layer": "training",
+      "license": "BSD-3-Clause",
+      "limitations": "It is a general-purpose framework, not a complete language-model data, training, or evaluation recipe.",
+      "maturity": "mature",
+      "package": "torch",
+      "pairings": [
+        "transformers",
+        "peft",
+        "trl",
+        "safetensors",
+        "vllm"
+      ],
+      "repository_url": "https://github.com/pytorch/pytorch",
+      "role": "Provide tensor computation, automatic differentiation, optimization, and accelerator support."
+    },
+    {
+      "hardware_notes": "Adapters reduce trainable-parameter and optimizer memory; base-model activations and weights still consume resources.",
+      "id": "peft",
+      "layer": "adaptation",
+      "license": "Apache-2.0",
+      "limitations": "Method support depends on model architecture; an adapter requires a compatible base checkpoint and does not guarantee domain gains.",
+      "maturity": "mature",
+      "package": "peft",
+      "pairings": [
+        "transformers",
+        "pytorch",
+        "trl",
+        "safetensors"
+      ],
+      "repository_url": "https://github.com/huggingface/peft",
+      "role": "Apply parameter-efficient fine-tuning methods such as LoRA to compatible models."
+    },
+    {
+      "hardware_notes": "Requirements depend on the selected trainer, model, sequence lengths, and whether reference-model state is needed.",
+      "id": "trl",
+      "layer": "preference",
+      "license": "Apache-2.0",
+      "limitations": "The library does not provide an SFT checkpoint, preference data, or evidence that alignment improved.",
+      "maturity": "mature",
+      "package": "trl",
+      "pairings": [
+        "datasets",
+        "transformers",
+        "pytorch",
+        "peft"
+      ],
+      "repository_url": "https://github.com/huggingface/trl",
+      "role": "Provide post-training trainers, including supervised fine-tuning and preference-optimization workflows."
+    },
+    {
+      "hardware_notes": "Small models can run on CPU; backend, model size, task data, and batch settings determine runtime and memory.",
+      "id": "lm-evaluation-harness",
+      "layer": "evaluation",
+      "license": "MIT",
+      "limitations": "Scores depend on harness, task, prompt, and model versions; benchmark results do not replace task-specific evaluation.",
+      "maturity": "mature",
+      "package": "lm-eval",
+      "pairings": [
+        "datasets",
+        "transformers",
+        "vllm"
+      ],
+      "repository_url": "https://github.com/EleutherAI/lm-evaluation-harness",
+      "role": "Run reproducible few-shot language-model evaluations across configurable tasks and model backends."
+    },
+    {
+      "hardware_notes": "Storage and memory use are dominated by tensor shapes and dtypes rather than compute hardware.",
+      "id": "safetensors",
+      "layer": "artifacts",
+      "license": "Apache-2.0",
+      "limitations": "It stores tensors, not a complete training lineage, evaluation report, tokenizer, or usage license.",
+      "maturity": "mature",
+      "package": "safetensors",
+      "pairings": [
+        "transformers",
+        "pytorch",
+        "peft",
+        "vllm"
+      ],
+      "repository_url": "https://github.com/safetensors/safetensors",
+      "role": "Serialize and load tensors through a format designed for safe, efficient storage and distribution."
+    },
+    {
+      "hardware_notes": "Supported hardware and model architectures vary by release; accelerator memory must fit the selected serving configuration.",
+      "id": "vllm",
+      "layer": "serving",
+      "license": "Apache-2.0",
+      "limitations": "It is an inference and serving engine, not a training framework; model and tokenizer compatibility must be checked.",
+      "maturity": "mature",
+      "package": "vllm",
+      "pairings": [
+        "pytorch",
+        "safetensors",
+        "lm-evaluation-harness"
+      ],
+      "repository_url": "https://github.com/vllm-project/vllm",
+      "role": "Serve supported language models with high-throughput inference and an OpenAI-compatible server interface."
+    }
+  ],
+  "kit_version": "0.1.0",
+  "layers": [
+    "data",
+    "tokenization",
+    "model",
+    "training",
+    "adaptation",
+    "preference",
+    "evaluation",
+    "artifacts",
+    "serving"
+  ],
+  "schema_version": 1
+}
