@@ -13,6 +13,7 @@ candle-core = { version = "=0.11.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision"] }
 sha2 = "0.10.9"
+safetensors = "=0.8.0"
 
 [profile.release]
 lto = "thin"

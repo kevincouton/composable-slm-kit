@@ -1340,6 +1340,7 @@ name = "toy-slm"
 version = "0.1.0"
 dependencies = [
  "candle-core",
+ "safetensors",
  "serde",
  "serde_json",
  "sha2",

@@ -173,7 +173,7 @@ fn canonical_bytes(value: &Value) -> Vec<u8> {
     try_canonical_bytes(value).expect("tokenizer definitions are canonical JSON")
 }
 
-fn try_canonical_bytes(value: &Value) -> Result<Vec<u8>> {
+pub(crate) fn try_canonical_bytes(value: &Value) -> Result<Vec<u8>> {
     fn write(value: &Value, output: &mut Vec<u8>) -> Result<()> {
         match value {
             Value::Null => output.extend_from_slice(b"null"),

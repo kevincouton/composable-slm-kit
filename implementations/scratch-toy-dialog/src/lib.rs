@@ -1,5 +1,7 @@
+pub mod artifact;
 pub mod data;
 pub mod model;
+pub mod train;
 
 pub use data::{ByteTokenizer, ChatTemplate, Turn};
 
