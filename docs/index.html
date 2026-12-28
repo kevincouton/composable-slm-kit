@@ -39,46 +39,6 @@
   "isAccessibleForFree": true
 }
   </script>
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Should I train a small language model or adopt an existing model?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Adopt an existing SLM when a suitable model already meets held-out task, latency, memory, safety, and license requirements. Prompting or retrieval can also remove the need for adaptation. Train only for a measured gap that training can address."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Which blueprints in composable-slm-kit are implemented today?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "The kit defines six blueprints. Only scratch-toy-dialog is implemented and proven, using a corrected Rust + Candle CPU workflow on bundled synthetic fixtures. The other five blueprints, including the planned non-generative jepa-encoder path, are decision guidance without observed runtime evidence. Planned smoke verification exits 4 with implementation not available."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "What does slmcompose verify and verify --smoke check?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Plain verify checks project structure, fixtures, blueprint consistency, and the exact 40-character kit_commit checkout. verify --smoke additionally runs the implemented native reference offline smoke test. Verification never clones or downloads code."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "What do the scratch-toy-dialog native measurements prove?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "They prove deterministic software mechanics: strict JSONL parsing, assistant-only SFT masks, positive cross-entropy, checkpoint lineage, exact CPU resume, output-directory safety, token-weighted held-out evaluation, and repeatable greedy token IDs. Toy losses and timings are not evidence of general language quality, safety, or production readiness."
-      }
-    }
-  ]
-}
-  </script>
   <style>
     :root {
       color-scheme: light;

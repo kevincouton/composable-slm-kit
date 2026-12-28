@@ -451,10 +451,11 @@ class StaticPageTests(unittest.TestCase):
         self.assertEqual(len(sources), 1)
         languages = {item["name"] for item in sources[0]["programmingLanguage"]}
         self.assertEqual(languages, {"Rust", "Python"})
-        structured = json.dumps(payloads)
-        self.assertIn("six blueprints", structured)
-        self.assertIn("jepa-encoder", structured)
-        self.assertNotIn("PyTorch", structured)
+        self.assertEqual(len(payloads), 1)
+        self.assertNotIn("FAQPage", {item.get("@type") for item in payloads})
+        self.assertIn("six small-language-model blueprints", sources[0]["description"])
+        self.assertIn("JEPA", sources[0]["keywords"])
+        self.assertNotIn("PyTorch", json.dumps(payloads))
 
         llms = (ROOT / "docs/llms.txt").read_text(encoding="utf-8")
         self.assertIn("Rust + Candle", llms)
