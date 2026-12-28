@@ -1,0 +1,16 @@
+{"conversations":[{"role":"user","content":"What color is a clear daytime sky often?"},{"role":"assistant","content":"It is often blue."}]}
+{"conversations":[{"role":"user","content":"What color are fresh leaves commonly?"},{"role":"assistant","content":"They are commonly green."}]}
+{"conversations":[{"role":"user","content":"Which color can red and white paint make?"},{"role":"assistant","content":"They can make pink."}]}
+{"conversations":[{"role":"user","content":"Is purple a mix associated with red and blue?"},{"role":"assistant","content":"Yes, purple is associated with mixing red and blue."}]}
+{"conversations":[{"role":"user","content":"What is one plus one?"},{"role":"assistant","content":"One plus one is two."}]}
+{"conversations":[{"role":"user","content":"What is two plus three?"},{"role":"assistant","content":"Two plus three is five."}]}
+{"conversations":[{"role":"user","content":"How many items are left from ten after removing four?"},{"role":"assistant","content":"Six items are left."}]}
+{"conversations":[{"role":"user","content":"How many items are in three groups of two?"},{"role":"assistant","content":"There are six items altogether."}]}
+{"conversations":[{"role":"user","content":"Which direction is opposite north?"},{"role":"assistant","content":"South is opposite north."}]}
+{"conversations":[{"role":"user","content":"Which direction is opposite east?"},{"role":"assistant","content":"West is opposite east."}]}
+{"conversations":[{"role":"user","content":"Where does north usually point on a simple map?"},{"role":"assistant","content":"It usually points toward the top."}]}
+{"conversations":[{"role":"user","content":"How can a compass help a traveler?"},{"role":"assistant","content":"It can help the traveler find north."}]}
+{"conversations":[{"role":"user","content":"How many sides does a square have?"},{"role":"assistant","content":"A square has four sides."}]}
+{"conversations":[{"role":"user","content":"How many corners does a triangle have?"},{"role":"assistant","content":"A triangle has three corners."}]}
+{"conversations":[{"role":"user","content":"How many days are in a week?"},{"role":"assistant","content":"There are seven days in a week."}]}
+{"conversations":[{"role":"user","content":"What does Earth travel around?"},{"role":"assistant","content":"Earth travels around the Sun."}]}
