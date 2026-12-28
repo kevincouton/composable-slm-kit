@@ -27,6 +27,11 @@ Each evaluation report records:
 Repeated greedy generation is compared by token IDs in the recorded environment.
 No bitwise cross-version, cross-library, or cross-hardware promise is made.
 
+For the planned `jepa-encoder` blueprint, latent prediction loss is only an optimization
+signal. Require embedding variance/statistics and other collapse diagnostics plus a
+held-out downstream evaluation such as a frozen-encoder linear probe or retrieval. These
+requirements describe future evidence; no JEPA run or result exists in this repository.
+
 ## Reproducibility rules
 
 1. Pin the kit commit and all smoke dependencies. Generated projects carry a full
@@ -51,19 +56,29 @@ The recorded myserver gate uses Linux network namespaces:
 ```sh
 python scripts/quality_gate.py
 unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s tests -v
-unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s implementations/scratch-toy-dialog/tests -v
-PYTHON="$(command -v python)" bash implementations/scratch-toy-dialog/scripts/smoke.sh
+(cd implementations/scratch-toy-dialog && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)
+bash implementations/scratch-toy-dialog/scripts/smoke.sh
 ```
 
-Run from the repository root with dependencies already installed. The smoke script
-also performs a denied-connection probe, validates final and per-step checkpoints,
-and removes its temporary outputs.
+Run from the repository root with dependencies already installed. Native smoke must
+establish a fresh network namespace through direct `unshare -n` or, when direct creation
+is denied, `TOY_SLM_UNSHARE_SUDO=1 bash implementations/scratch-toy-dialog/scripts/smoke.sh`
+for non-interactive sudo. A smoke run fails explicitly when a fresh network namespace
+cannot be established; it never falls back to an unisolated run. It validates the changed
+namespace identity and performs a denied-connection probe before building offline.
 
-GitHub Actions does not depend on `unshare`. It puts `tests/` on `PYTHONPATH`, so
-`sitecustomize.py` actively denies socket connection, datagram sending, and name
-resolution in the runner and child Python processes. The repository job runs on Python
-3.12 and exercises native smoke dispatch. The native job installs stable Rust, fetches
-the exact locked crates, then runs `cargo test --locked --offline` and native smoke.
+The smoke checks final artifacts and their recorded byte sizes, verifies that the
+evaluation's `checkpoint_sha256` equals the actual SFT checkpoint SHA-256 digest, checks
+summary/evaluation metrics and environment fields, compares repeated four-token generation,
+and rejects leftover temporary artifacts before removing its temporary outputs. Successful
+runs retain final checkpoints only; per-step snapshots are for interrupted-run resume.
+
+GitHub Actions puts `tests/` on `PYTHONPATH`, so `sitecustomize.py` actively denies socket
+connection, datagram sending, and name resolution in Python test processes. That Python
+guard does not replace native isolation: native workflow tests and smoke require direct
+or sudo fresh network namespaces and fail if unavailable. The repository job runs on
+Python 3.12 and exercises native smoke dispatch. The native job installs stable Rust,
+fetches the exact locked crates, then runs `cargo test --locked --offline` and native smoke.
 
 ## Evidence and release discipline
 

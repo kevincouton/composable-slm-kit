@@ -10,6 +10,7 @@ release evidence. Planned rows are decision recipes with no implementation direc
 | `domain-lora` | planned | planned |
 | `preference-dpo` | planned | planned |
 | `logit-distillation` | planned | planned |
+| `jepa-encoder` | planned | planned |
 
 ## Proven reference
 
@@ -34,6 +35,9 @@ Smoke numbers demonstrate execution mechanics, not general model quality.
   learning.
 - `logit-distillation`: training from teacher logits aligned to student tokens; not
   sequence-level distillation from teacher text alone.
+- `jepa-encoder`: decision-only latent representation learning with explicit text
+  spans/views, a stop-gradient EMA target encoder, collapse diagnostics, and downstream
+  frozen-encoder evaluation; not a generator or a replacement for the native flagship.
 
 Do not scaffold a planned blueprint as a training promise. Its `verify --smoke`
 command intentionally exits 4 with `implementation not available`.

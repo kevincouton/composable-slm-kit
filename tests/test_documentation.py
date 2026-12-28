@@ -109,6 +109,44 @@ class ReleaseDocumentationTests(unittest.TestCase):
                         [(blueprint["implementation_status"], manifest[archetype]["status"])],
                     )
 
+    def test_jepa_scope_addendum_is_traceable_in_approved_spec_and_plan(self) -> None:
+        for relative in (
+            "docs/superpowers/specs/2026-12-28-minimal-fast-pages-design.md",
+            "docs/superpowers/plans/2026-12-28-minimal-fast-pages.md",
+        ):
+            with self.subTest(document=relative):
+                normalized = " ".join(read(relative).split()).lower()
+                for required in (
+                    "jepa scope addendum", "owner request", "jepa-encoder",
+                    "six blueprints", "planned", "scratch-toy-dialog",
+                ):
+                    self.assertIn(required, normalized)
+        readme = " ".join(read("README.md").split()).lower()
+        self.assertIn("latent representations", readme)
+        self.assertIn("not an autoregressive text generator", readme)
+        self.assertIn("null evidence", read("docs/superpowers/specs/2026-12-28-minimal-fast-pages-design.md").lower())
+
+    def test_native_docs_match_final_artifact_checks_and_mandatory_namespaces(self) -> None:
+        evaluation = " ".join(read("docs/evaluation-and-reproducibility.md").split())
+        self.assertIn("final artifacts", evaluation)
+        self.assertIn("checkpoint_sha256", evaluation)
+        self.assertIn("SHA-256", evaluation)
+        self.assertIn("TOY_SLM_UNSHARE_SUDO=1", evaluation)
+        self.assertRegex(evaluation, r"(?i)fail(?:s|ure).*namespace|namespace.*fail(?:s|ure)")
+        self.assertNotIn("GitHub Actions does not depend on `unshare`", evaluation)
+        self.assertNotIn("discover -s implementations/scratch-toy-dialog/tests", evaluation)
+
+        quality = " ".join(read("implementations/QUALITY.md").split())
+        self.assertRegex(quality, r"(?i)sitecustomize.*does not isolate native")
+        self.assertRegex(quality, r"(?i)direct or sudo")
+        self.assertNotIn("where permitted", quality)
+
+        native = " ".join(read("implementations/scratch-toy-dialog/README.md").split())
+        self.assertIn("TOY_SLM_UNSHARE_SUDO=1", native)
+        self.assertRegex(native, r"(?i)direct or sudo")
+        self.assertRegex(native, r"(?i)unavailable.*fail|fail.*unavailable")
+        self.assertNotIn("where the host permits", native)
+
     def test_compute_is_documented_as_a_constraint_not_a_recommendation_rule(self) -> None:
         document = read("docs/problem-discovery.md")
         normalized = " ".join(document.split())

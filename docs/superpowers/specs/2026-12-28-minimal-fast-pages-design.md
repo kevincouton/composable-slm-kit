@@ -86,4 +86,20 @@ Enable legacy Pages before pushing the first docs site commit, then push a docs-
 
 ## Scope exclusions
 
-No second flagship, no split runtime, no model hub downloads, no external benchmark claims, no new training stages, no GPU support, no web framework, and no changes to the five blueprint statuses. The four non-reference blueprints remain planned decision guidance.
+No second flagship, no split runtime, no model hub downloads, no external benchmark claims, no new training stages, no GPU support, and no web framework. The five original blueprint IDs/statuses remain unchanged; the JEPA scope addendum adds only the sixth planned decision blueprint.
+
+## JEPA scope addendum (2026-12-28)
+
+At the owner request asking whether a small model can use JEPA, the approved scope expands
+to six blueprints by adding exactly one `jepa-encoder` decision blueprint with `planned`
+status. It learns latent representations by predicting target embeddings from context;
+it is not an autoregressive text generator and does not replace the proven native
+`scratch-toy-dialog` flagship. The original five blueprint IDs and statuses remain unchanged.
+
+The addendum is schema and documentation only: no JEPA runtime, training result, parameter
+count, compute measurement, or quality/sample-efficiency/speed claim exists. A future
+experiment must use the blueprint's context/predictor/stop-gradient-EMA-target design,
+explicit spans/views, positional/target conditioning, collapse diagnostics, and downstream
+evaluation; generation would require a decoder or separate generative objective. The later
+site generator must include this planned blueprint with null evidence because it has no
+implementation or PERF record.

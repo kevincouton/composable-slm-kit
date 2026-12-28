@@ -17,7 +17,7 @@ model-quality demonstration.
 - Token-weighted held-out loss/perplexity, fixed cached greedy generations, atomic
   JSON reports, actual CPU/environment information, and Linux peak-RSS evidence.
 
-Not included: Python/PyTorch execution, LoRA/PEFT, DPO/PPO/GRPO, distillation
+Not included: Python/PyTorch execution, LoRA/PEFT, DPO/PPO/GRPO, distillation or JEPA
 execution, MoE, multimodality, distributed or mixed-precision training, DeepSpeed,
 quantization, serving, WebUI, automatic dataset collection, hub downloads, or external
 benchmark claims.
@@ -102,11 +102,15 @@ CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-thr
 bash scripts/smoke.sh
 ```
 
-The smoke script re-executes under `unshare -n` unless `TOY_SLM_NETWORK_NAMESPACE=1`
-is already set. It builds the debug binary with locked offline dependencies, runs the
-canonical workflow, validates artifacts/metrics/environment, repeats four-token
-generation, and removes its temporary output. The Rust workflow suite also runs the
-binary in a fresh network namespace where the host permits `unshare`.
+Network namespace isolation is mandatory. The smoke script first tries direct
+`unshare -n`; when direct creation is denied, run `TOY_SLM_UNSHARE_SUDO=1 bash scripts/smoke.sh`
+to use non-interactive sudo. The Rust workflow suite uses the same direct or sudo policy.
+When namespace isolation is unavailable, both fail explicitly rather than running the
+native binary without isolation. The smoke verifies a changed namespace identity and a
+denied connection before building with locked offline dependencies. It then runs the
+canonical workflow, validates final artifact sizes and the evaluation checkpoint SHA-256,
+checks artifacts/metrics/environment, repeats four-token generation, and removes its
+temporary output.
 
 See [PERF.md](docs/PERF.md) for observed native commands, per-stage runtimes,
 medians/ranges, memory, binary/artifact sizes, source/dependency counts, and the

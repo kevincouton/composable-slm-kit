@@ -117,6 +117,13 @@ FIXTURES = {
             "teacher_logits": [[0.1, 0.9], [0.8, 0.2]],
         }],
     },
+    "jepa-encoder": {
+        "data/jepa.jsonl": [{
+            "text": "The sky is blue.",
+            "context_spans": [[0, 2]],
+            "target_spans": [[2, 4]],
+        }],
+    },
 }
 
 

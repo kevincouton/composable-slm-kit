@@ -10,8 +10,9 @@ memory, safety, and license requirements. Prompting or retrieval can also remove
 need for adaptation. Do not train merely to obtain a project artifact.
 
 Train only for a measured gap that training can address: learning mechanics,
-conversation behavior, domain adaptation, preference alignment, or a specifically
-provisioned distillation objective. Record the baseline and acceptance criteria first.
+conversation behavior, domain adaptation, preference alignment, representation learning,
+or a specifically provisioned distillation objective. Record the baseline and acceptance
+criteria first.
 
 ## 2. Which stage is actually required?
 
@@ -22,6 +23,7 @@ provisioned distillation objective. Record the baseline and acceptance criteria 
 | Compatible base plus domain data | `domain-lora` | Domain gain and relevant regression checks |
 | SFT checkpoint plus chosen/rejected pairs | `preference-dpo` | Preference and task evaluation against the SFT parent |
 | Teacher logits aligned to student tokens | `logit-distillation` | Token alignment and student comparison with its start |
+| Text spans/views plus a representation-learning goal | `jepa-encoder` | Embedding variance/collapse diagnostics and downstream linear-probe or retrieval evaluation |
 
 Only the scratch workflow is implemented. The remaining recipes are planned decision
 blueprints; recommending one does not make an implementation available.
@@ -31,6 +33,12 @@ offline preference optimization, not reinforcement learning. Logit distillation
 requires teacher logits for the exact student inputs and an explicit tokenizer
 compatibility mapping. Teacher-generated text alone describes sequence-level
 distillation. Reasoning-formatted SFT remains SFT, not reinforcement learning.
+
+The planned `jepa-encoder` recipe predicts target embeddings from context to learn latent
+representations. It is not an autoregressive text generator and does not replace the
+native `scratch-toy-dialog` flagship. A later generation goal needs a decoder or separate
+generative objective. Judge any experiment by collapse diagnostics and held-out downstream
+utility, not latent loss alone; parameter/compute budgets remain unmeasured design targets.
 
 ## 3. What are the binding constraints?
 

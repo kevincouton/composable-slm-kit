@@ -11,7 +11,7 @@ mature training frameworks. MiniMind supplied conceptual inspiration only; see
 
 ## Implemented versus planned
 
-The decision CLI, catalog, five blueprints, scaffolding, and structural verification
+The decision CLI, catalog, six blueprints, scaffolding, and structural verification
 are implemented. Only `scratch-toy-dialog` has a proven executable implementation.
 The other blueprints are decision guidance, not downloadable pipelines.
 
@@ -22,6 +22,7 @@ The other blueprints are decision guidance, not downloadable pipelines.
 | `domain-lora` | planned | planned |
 | `preference-dpo` | planned | planned |
 | `logit-distillation` | planned | planned |
+| `jepa-encoder` | planned | planned |
 
 The [implementation matrix](implementations/README.md) links to the reference and
 its measured evidence. The [decision guide](docs/problem-discovery.md) explains
@@ -79,10 +80,25 @@ for custom output, resume, errors, artifacts, and offline tests.
 | Domain text plus a compatible base | `domain-lora` (planned) |
 | Chosen/rejected pairs plus an SFT base | `preference-dpo` (planned) |
 | Aligned teacher logits plus compatible tokenizers | `logit-distillation` (planned) |
+| Explicit text spans/views plus a representation-learning goal | `jepa-encoder` (planned) |
 
 The CLI rejects preference optimization without an SFT base and logit distillation
 without aligned logits and tokenizer compatibility. Sequence-level distillation is
 not logit distillation; reasoning-formatted SFT is not reinforcement learning.
+
+### Planned JEPA representation-learning option
+
+JEPA learns latent representations by predicting target embeddings from context. The
+planned `jepa-encoder` blueprint scopes a small text-encoder experiment with a context
+encoder, predictor, stop-gradient EMA target encoder, explicit context/target spans or
+views, latent prediction loss, and positional/target conditioning. It is not an
+autoregressive text generator and does not replace the native `scratch-toy-dialog`
+flagship. Later text generation would require a decoder or separate generative objective.
+
+Latent loss alone is insufficient: the blueprint requires collapse diagnostics using
+embedding variance/statistics and downstream evaluation such as a frozen-encoder linear
+probe or retrieval. Parameter and compute budgets are design targets to be measured,
+not observed results. JEPA does not guarantee better sample efficiency, quality, or speed.
 
 ## Reference scope
 
@@ -94,8 +110,8 @@ Its fixtures demonstrate mechanics only; toy losses and generations are not evid
 of general language ability.
 
 The release excludes LoRA/PEFT execution, DPO/PPO/GRPO execution, logit or sequence
-distillation execution, MoE, multimodality, distributed training, mixed precision,
-DeepSpeed, quantization, serving, WebUI, automatic dataset collection, hub downloads,
+distillation execution, JEPA training/execution, MoE, multimodality, distributed
+training, mixed precision, DeepSpeed, quantization, serving, WebUI, automatic dataset collection, hub downloads,
 and external benchmark claims.
 
 See [component and artifact seams](docs/composable-seams.md) and
@@ -106,7 +122,7 @@ See [component and artifact seams](docs/composable-seams.md) and
 Fetch locked Rust crates before the offline commands. The local gate below was
 observed on Linux with `unshare -n`. CI loads `tests/sitecustomize.py` through
 `PYTHONPATH` so every Python test process actively denies sockets; native workflow
-tests additionally use a fresh network namespace where permitted.
+tests and smoke require a fresh network namespace through direct or sudo `unshare`.
 
 ```sh
 python scripts/quality_gate.py

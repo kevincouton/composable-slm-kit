@@ -29,6 +29,12 @@
       "dir": "implementations/logit-distillation",
       "id": "logit-distillation",
       "status": "planned"
+    },
+    {
+      "archetype": "jepa-encoder",
+      "dir": "implementations/jepa-encoder",
+      "id": "jepa-encoder",
+      "status": "planned"
     }
   ],
   "schema_version": 1

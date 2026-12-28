@@ -279,6 +279,77 @@
         "Teacher logits are available for the exact student inputs.",
         "Teacher and student tokenizers are demonstrably compatible."
       ]
+    },
+    {
+      "adopt_instead": "Adopt an existing text encoder when it meets the measured downstream requirement without a representation-learning experiment.",
+      "claim_limits": "Better sample efficiency, representation quality, or speed is not guaranteed by JEPA; any such claim requires controlled measurements against explicit baselines.",
+      "evaluation_requirements": [
+        "Do not accept latent loss alone: diagnose collapse with per-dimension and aggregate embedding variance/statistics for context, target, and predicted embeddings across held-out batches, plus norm and degenerate-output checks.",
+        "Measure downstream utility with a frozen-encoder linear probe or retrieval evaluation on held-out data, with an explicit baseline and fixed protocol.",
+        "Record data spans/views, tokenizer and positional conditioning, EMA settings, seed, parameter count, compute measurements, and artifact lineage."
+      ],
+      "experiment_design": {
+        "conditioning": "Give the predictor positional and target conditioning so each prediction identifies the requested target span or view.",
+        "context_encoder": "A small context encoder embeds only the explicit context spans or views.",
+        "design_targets": [
+          "Parameter count, context length, batch size, and training steps are design targets to choose before the experiment, not observed values.",
+          "Compute, memory, wall time, and energy budgets are design targets to be measured during any future experiment; no measurement is claimed here."
+        ],
+        "objective": "Optimize latent prediction loss between predictions and stop-gradient target embeddings; this learns latent representations, not token generation.",
+        "predictor": "A predictor estimates target embeddings from the context representations.",
+        "target_encoder": "A stop-gradient EMA target encoder produces target embeddings; target-encoder parameters are updated by exponential moving average rather than backpropagation."
+      },
+      "generation_boundary": "JEPA is not an autoregressive text generator and does not replace the native scratch-toy-dialog flagship. If text generation is desired later, add a decoder or separate generative objective and evaluate it independently.",
+      "hardware_assumptions": [
+        "No hardware, parameter, compute, or runtime result is observed; all budgets are design targets to be measured in a future implementation."
+      ],
+      "id": "jepa-encoder",
+      "implementation_status": "planned",
+      "minimum_data_schema": {
+        "format": "JSONL",
+        "jepa_record": {
+          "context_spans": "nonempty half-open [start, end) token spans or explicit views used as context",
+          "target_spans": "nonempty half-open [start, end) token spans or explicit views to predict, disjoint from context",
+          "text": "non-empty source text"
+        }
+      },
+      "prerequisites": [
+        "A versioned tokenizer and deterministic mapping from text to explicit context/target token spans or views.",
+        "A context encoder, predictor, stop-gradient EMA target encoder, and latent prediction objective with recorded configurations.",
+        "A held-out downstream task and fixed collapse diagnostics defined before training."
+      ],
+      "required_fixtures": [
+        "data/jepa.jsonl"
+      ],
+      "required_layers": {
+        "artifacts": [
+          "safetensors"
+        ],
+        "data": [
+          "datasets"
+        ],
+        "evaluation": [
+          "lm-evaluation-harness"
+        ],
+        "model": [
+          "transformers"
+        ],
+        "tokenization": [
+          "tokenizers"
+        ],
+        "training": [
+          "pytorch"
+        ]
+      },
+      "when_not_to_choose": [
+        "Autoregressive chat or text generation is the immediate goal.",
+        "A suitable existing encoder already meets the downstream task requirement.",
+        "Collapse diagnostics and downstream evaluation cannot be provided."
+      ],
+      "when_to_choose": [
+        "The goal is a small text-encoder representation-learning experiment rather than immediate text generation.",
+        "Text with explicit context/target spans or views and a held-out downstream evaluation are available."
+      ]
     }
   ],
   "schema_version": 1

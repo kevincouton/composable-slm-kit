@@ -16,9 +16,10 @@ and each native implementation remain separately testable.
    success, malformed input, mismatch rejection, and boundary behavior with real
    artifacts rather than claims about mocks.
 4. **No test network.** Install dependencies first. Actively deny sockets in every
-   Python test process; native workflow tests and the recorded Linux gate additionally
-   use `unshare -n` where permitted. Never require URL reachability, hub downloads,
-   or remote code.
+   Python test process. Python `sitecustomize` socket denial does not isolate native
+   processes in CI: native workflow tests and smoke require a fresh network namespace
+   through direct or sudo `unshare -n` and fail explicitly when it is unavailable.
+   Never require URL reachability, hub downloads, or remote code.
 5. **Pinned native environment.** Keep `Cargo.lock` committed, use stable Rust and
    `cargo test --locked --offline`, and record Rust, Candle, OS, CPU, thread setting,
    commands, runtimes, memory, and results. The archived Python baseline has its own
@@ -65,8 +66,9 @@ unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest disc
 bash implementations/scratch-toy-dialog/scripts/smoke.sh
 ```
 
-CI uses the Python socket guard instead of requiring `unshare`; its locked dependency
-fetch is separate from offline native test steps. A release is ready only when the
+CI uses the Python socket guard for Python processes and mandatory direct or sudo
+`unshare` namespaces for native execution; its locked dependency fetch is separate from
+offline native test steps. A release is ready only when the
 repository and native suites, repository validation, standalone smoke, quick-start
 verification, and manual editorial review all pass. The smoke validates final native
 artifacts, metrics, environment/RSS fields, and deterministic generation, then removes

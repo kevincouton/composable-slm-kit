@@ -25,6 +25,7 @@ BLUEPRINT_IDS = {
     "domain-lora",
     "preference-dpo",
     "logit-distillation",
+    "jepa-encoder",
 }
 LAYERS = {
     "data",
@@ -216,10 +217,10 @@ class CatalogTests(unittest.TestCase):
                 self.assertTrue(component["limitations"])
                 self.assertLessEqual(set(component["pairings"]), ids)
 
-    def test_five_blueprints_have_complete_valid_component_references(self) -> None:
+    def test_six_blueprints_have_complete_valid_component_references(self) -> None:
         blueprints = self.blueprints["archetypes"]
         self.assertEqual({blueprint["id"] for blueprint in blueprints}, BLUEPRINT_IDS)
-        self.assertEqual(len(blueprints), 5)
+        self.assertEqual(len(blueprints), 6)
         components = {component["id"]: component for component in self.catalog["components"]}
         required = {
             "when_to_choose", "when_not_to_choose", "required_layers",
@@ -259,6 +260,53 @@ class CatalogTests(unittest.TestCase):
                     entry["dir"], f"implementations/{blueprint['id']}"
                 )
 
+
+    def test_jepa_blueprint_is_decision_only_representation_learning(self) -> None:
+        blueprints = {item["id"]: item for item in self.blueprints["archetypes"]}
+        self.assertIn("jepa-encoder", blueprints)
+        blueprint = blueprints["jepa-encoder"]
+        self.assertEqual(blueprint["implementation_status"], "planned")
+        manifest_entry = next(
+            item for item in self.manifest["implementations"]
+            if item["archetype"] == "jepa-encoder"
+        )
+        self.assertEqual(manifest_entry["status"], "planned")
+        self.assertFalse((ROOT / manifest_entry["dir"]).exists())
+
+        design = blueprint["experiment_design"]
+        self.assertIn("context encoder", design["context_encoder"].lower())
+        self.assertIn("predictor", design["predictor"].lower())
+        target_encoder = design["target_encoder"].lower()
+        self.assertIn("stop-gradient", target_encoder)
+        self.assertIn("ema", target_encoder)
+        self.assertIn("target encoder", target_encoder)
+        self.assertIn("latent prediction loss", design["objective"].lower())
+        self.assertIn("target embeddings", design["objective"].lower())
+        conditioning = design["conditioning"].lower()
+        self.assertIn("positional", conditioning)
+        self.assertIn("target", conditioning)
+
+        schema = blueprint["minimum_data_schema"]["jepa_record"]
+        self.assertIn("context_spans", schema)
+        self.assertIn("target_spans", schema)
+        evaluation = " ".join(blueprint["evaluation_requirements"]).lower()
+        for required in (
+            "collapse", "embedding variance", "linear probe", "retrieval",
+            "latent loss alone",
+        ):
+            self.assertIn(required, evaluation)
+        generation = blueprint["generation_boundary"].lower()
+        for required in (
+            "not an autoregressive text generator", "scratch-toy-dialog",
+            "decoder", "separate generative objective",
+        ):
+            self.assertIn(required, generation)
+        budgets = " ".join(design["design_targets"] + blueprint["hardware_assumptions"]).lower()
+        self.assertIn("design target", budgets)
+        self.assertIn("measured", budgets)
+        claim_limits = blueprint["claim_limits"].lower()
+        for required in ("sample efficiency", "quality", "speed", "not guaranteed"):
+            self.assertIn(required, claim_limits)
 
     def test_catalog_command_emits_machine_readable_catalog(self) -> None:
         result = run_cli("catalog")
@@ -331,6 +379,7 @@ class ScaffoldTests(unittest.TestCase):
             "domain-lora": {"data/domain.jsonl"},
             "preference-dpo": {"data/preferences.jsonl"},
             "logit-distillation": {"data/distillation.jsonl"},
+            "jepa-encoder": {"data/jepa.jsonl"},
         }
         for archetype in sorted(BLUEPRINT_IDS):
             with self.subTest(archetype=archetype):

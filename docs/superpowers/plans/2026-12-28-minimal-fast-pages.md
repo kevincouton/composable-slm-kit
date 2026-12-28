@@ -15,7 +15,7 @@
 - Keep original fixtures, tokenizer fingerprint, `toy-chat-v1`, strict lineage, exact same-host resume, and offline behavior.
 - CPU/f32 only; no GPU features, Python runtime, model downloads, or external runtime services.
 - Public happy path is exactly `toy-slm run`; generation is `toy-slm generate CHECKPOINT --prompt TEXT --max-new-tokens N`.
-- Do not change the four planned blueprint statuses or claim toy quality.
+- Do not change any original blueprint status or claim toy quality; the JEPA scope addendum keeps `jepa-encoder` planned.
 - Use `CARGO_BUILD_JOBS=2` and `OMP_NUM_THREADS=2`; heavy builds must stay within server memory limits.
 - Performance numbers require observed commands, medians/ranges, environment, and exact commit. No assumed speedup.
 
@@ -106,3 +106,17 @@
 - Exact resume, artifact lineage, tokenizer/template semantics, and offline gates are preserved explicitly.
 - Python removal occurs only after native correctness, preventing a broken intermediate release.
 - The plan has no placeholder tasks or unverified performance assertions.
+
+## JEPA scope addendum (2026-12-28)
+
+At the owner request asking whether a small model can use JEPA, Task 4b expands the catalog
+to six blueprints by adding only the planned, decision-only `jepa-encoder` record, its
+schema fixture, tests, and documentation. It predicts target embeddings from context to
+learn latent representations; it is not an autoregressive text generator and does not
+replace the proven native `scratch-toy-dialog` flagship. All five original blueprint IDs
+and statuses remain unchanged, and Task 4b makes no Rust model changes or heavy build.
+
+Task 5 must include `jepa-encoder` in source-order blueprint output and assign null evidence
+just as for every other planned blueprint. Any future implementation remains a separate
+evidence-gated task requiring collapse and downstream evaluation, measured budgets, and a
+decoder or separate generative objective if generation is later desired.
