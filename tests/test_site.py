@@ -314,6 +314,10 @@ class StaticPageTests(unittest.TestCase):
         self.assertRegex(self.html, r"outline:\s*[^;]+")
         self.assertIn("@media (prefers-reduced-motion: reduce)", self.html)
 
+    def test_anchor_navigation_does_not_depend_on_smooth_scrolling(self) -> None:
+        self.assertNotRegex(self.html, r"html\s*\{[^}]*scroll-behavior:\s*smooth")
+        self.assertIn("html { scroll-padding-top: 1.5rem; }", self.html)
+
     def test_filter_labels_live_count_and_working_controls(self) -> None:
         for identifier in ("catalog-search", "layer-filter", "pairing-filter"):
             control = self.attributes("input" if identifier == "catalog-search" else "select", identifier)
