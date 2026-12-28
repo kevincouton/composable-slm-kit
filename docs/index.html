@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Choose among six small-language-model blueprints, inspect their component seams, and read exact observed evidence without overstating toy results.">
+  <meta name="theme-color" content="#f3f1ea">
+  <meta property="og:title" content="Composable SLM Kit — decisions before dependencies">
+  <meta property="og:description" content="A technical field guide to small-model blueprints, component pairings, and source-linked native evidence.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://kevincouton.github.io/composable-slm-kit/">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://kevincouton.github.io/composable-slm-kit/">
+  <title>Composable SLM Kit — decisions before dependencies</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3f1ea;
+      --paper-deep: #e8e5dc;
+      --ink: #18201e;
+      --muted: #56605c;
+      --line: #c8cec7;
+      --accent: #096b62;
+      --accent-dark: #074d47;
+      --error: #8a2f25;
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 1rem;
+      line-height: 1.6;
+      text-rendering: optimizeLegibility;
+    }
+    [hidden] { display: none !important; }
+    a { color: var(--accent-dark); text-underline-offset: 0.18em; }
+    a:hover { text-decoration-thickness: 0.14em; }
+    button, input, select { font: inherit; }
+    button, select { cursor: pointer; }
+    button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity: 0.58; }
+    :focus-visible {
+      outline: 0.18rem solid var(--accent);
+      outline-offset: 0.22rem;
+    }
+    ::selection { background: #b9d9d1; color: var(--ink); }
+
+    .skip-link {
+      position: absolute;
+      z-index: 10;
+      top: -6rem;
+      left: 1rem;
+      padding: 0.65rem 1rem;
+      background: var(--ink);
+      color: var(--paper);
+    }
+    .skip-link:focus { top: 1rem; }
+    .shell { width: min(100% - 2rem, 90rem); margin-inline: auto; }
+    .eyebrow {
+      margin: 0 0 0.8rem;
+      color: var(--accent-dark);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      line-height: 1.4;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { text-wrap: balance; }
+    h1, h2 { font-family: var(--serif); font-weight: 400; }
+    h1 {
+      max-width: 12ch;
+      margin: 0;
+      font-size: clamp(2.8rem, 8vw, 6.7rem);
+      letter-spacing: -0.045em;
+      line-height: 0.98;
+    }
+    h2 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3.4rem);
+      letter-spacing: -0.025em;
+      line-height: 1.08;
+    }
+    h3 { margin: 0; font-size: 1.08rem; line-height: 1.35; }
+    p { margin: 0; }
+    code, pre { font-family: var(--mono); }
+    code { font-size: 0.9em; overflow-wrap: anywhere; }
+    pre {
+      max-width: 100%;
+      margin: 0;
+      padding: 1rem;
+      overflow: auto;
+      background: var(--paper-deep);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .site-header { padding: 1.25rem 0 3.5rem; border-bottom: 1px solid var(--line); }
+    .masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+    .wordmark { color: var(--ink); font-family: var(--mono); font-size: 0.85rem; font-weight: 700; text-decoration: none; }
+    .top-links { display: flex; flex-wrap: wrap; gap: 0.45rem 1.25rem; font-size: 0.9rem; }
+    .hero { display: grid; gap: 2rem; padding-top: clamp(3rem, 8vw, 7rem); }
+    .hero-copy { max-width: 38rem; align-self: end; }
+    .hero-copy > p { color: var(--muted); font-size: clamp(1.05rem, 2vw, 1.25rem); }
+    .hero-copy .lede { margin-bottom: 1.25rem; color: var(--ink); }
+    .text-link { display: inline-block; margin-top: 1.4rem; font-weight: 700; }
+
+    main { overflow: clip; }
+    .section { padding: clamp(3.5rem, 8vw, 7rem) 0; border-bottom: 1px solid var(--line); }
+    .section-heading { display: grid; gap: 1.25rem; margin-bottom: 2.5rem; }
+    .section-heading > p { max-width: 43rem; color: var(--muted); }
+    .section-number { margin-right: 0.65rem; color: var(--accent); font-family: var(--mono); font-size: 0.8rem; }
+    .blueprint-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+      gap: 1px;
+      background: var(--line);
+      border: 1px solid var(--line);
+    }
+    .blueprint-card {
+      min-width: 0;
+      padding: clamp(1.25rem, 3vw, 2rem);
+      background: var(--paper);
+    }
+    .card-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+    .card-top h3 { max-width: 20rem; font-family: var(--serif); font-size: 1.65rem; font-weight: 400; }
+    .status-badge {
+      flex: 0 0 auto;
+      padding: 0.25rem 0.5rem;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      line-height: 1.4;
+    }
+    .status-badge.proven { border-color: var(--accent); color: var(--accent-dark); }
+    .layer-line { margin: 1rem 0 1.6rem; color: var(--muted); font-family: var(--mono); font-size: 0.78rem; }
+    .guidance { display: grid; gap: 1.25rem; }
+    .guidance h4 { margin: 0 0 0.35rem; color: var(--accent-dark); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
+    .guidance ul { margin: 0; padding-left: 1.15rem; }
+    .guidance li + li { margin-top: 0.4rem; }
+    .guidance p, .guidance li { color: var(--muted); font-size: 0.94rem; }
+    .scope-note {
+      margin-top: 1.4rem;
+      padding-left: 0.85rem;
+      border-left: 0.2rem solid var(--accent);
+      color: var(--ink);
+      font-size: 0.92rem;
+    }
+    details { margin-top: 1.25rem; border-top: 1px solid var(--line); }
+    summary { padding: 0.85rem 0 0.35rem; color: var(--ink); font-weight: 700; cursor: pointer; }
+    details > div { padding: 0.35rem 0 0.25rem; }
+    details ul { margin: 0; padding-left: 1.2rem; color: var(--muted); }
+    details li + li { margin-top: 0.35rem; }
+    .card-source { display: inline-block; margin-top: 1.4rem; font-size: 0.9rem; font-weight: 700; }
+
+    .catalog-tools {
+      display: grid;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      padding: 1.25rem 0;
+      border-block: 1px solid var(--line);
+    }
+    .field { display: grid; align-content: start; gap: 0.4rem; min-width: 0; }
+    .field label { font-family: var(--mono); font-size: 0.78rem; font-weight: 700; }
+    .field input, .field select {
+      width: 100%;
+      min-height: 2.9rem;
+      padding: 0.62rem 0.72rem;
+      border: 1px solid #919b95;
+      border-radius: 0;
+      background: #faf9f5;
+      color: var(--ink);
+    }
+    .field input::placeholder { color: #68716d; }
+    .button {
+      min-height: 2.9rem;
+      padding: 0.62rem 1rem;
+      border: 1px solid var(--ink);
+      border-radius: 0;
+      background: transparent;
+      color: var(--ink);
+      font-weight: 700;
+    }
+    .button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+    .reset-button { align-self: end; }
+    .result-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
+    #result-count { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; }
+    .catalog-list { border-top: 1px solid var(--ink); }
+    .component-row { display: grid; gap: 1rem; padding: 1.5rem 0; border-bottom: 1px solid var(--line); }
+    .component-row h3 { font-family: var(--mono); font-size: 1rem; }
+    .component-row h3 a { color: var(--ink); }
+    .component-meta { margin-top: 0.3rem; color: var(--accent-dark); font-family: var(--mono); font-size: 0.75rem; }
+    .component-role { max-width: 43rem; }
+    .component-row details { margin-top: 0; }
+    .component-row summary { padding-top: 0.35rem; font-size: 0.88rem; }
+    .component-row details p { color: var(--muted); font-size: 0.9rem; }
+    .component-row details p + p { margin-top: 0.65rem; }
+    .empty-state { padding: 2rem 0; color: var(--muted); font-family: var(--serif); font-size: 1.4rem; }
+
+    .evidence-warning {
+      max-width: 58rem;
+      margin-bottom: 2rem;
+      padding: 1rem 1.15rem;
+      border-left: 0.25rem solid var(--accent);
+      background: var(--paper-deep);
+    }
+    .evidence-grid { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+    .evidence-item { padding: 1.4rem; background: var(--paper); }
+    .evidence-item p { margin-top: 0.6rem; color: var(--muted); }
+    .evidence-item .count { color: var(--ink); font-family: var(--serif); font-size: 2.5rem; line-height: 1; }
+    .evidence-source { display: inline-block; margin-top: 1rem; }
+    .table-wrap { max-width: 100%; margin-top: 2rem; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    caption { margin-bottom: 0.65rem; text-align: left; font-weight: 700; }
+    th, td { padding: 0.75rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-family: var(--mono); font-size: 0.75rem; }
+    td.numeric { font-family: var(--mono); text-align: right; }
+    .planned-evidence { margin-top: 1.5rem; color: var(--muted); }
+
+    .loading-status { padding: 1rem 0; color: var(--muted); font-family: var(--mono); }
+    .load-error { margin-bottom: 1.5rem; padding: 1rem; border: 1px solid var(--error); color: var(--error); }
+    .load-error p { margin-bottom: 0.8rem; }
+    .load-error .button { border-color: var(--error); color: var(--error); }
+    .noscript-note { margin: 1rem 0 2rem; padding: 1rem; border: 1px solid var(--accent); }
+    .noscript-note ul { margin-bottom: 0; }
+
+    .site-footer { padding: 2rem 0 3rem; }
+    .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; color: var(--muted); font-size: 0.88rem; }
+
+    @media (min-width: 48rem) {
+      .shell { width: min(100% - 4rem, 90rem); }
+      .catalog-tools { grid-template-columns: minmax(14rem, 2fr) repeat(2, minmax(10rem, 1fr)); }
+      .reset-button { grid-column: 1 / -1; justify-self: start; }
+      .component-row { grid-template-columns: minmax(12rem, 0.8fr) minmax(18rem, 1.5fr); }
+      .component-row details { grid-column: 2; }
+      .evidence-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 64rem) {
+      .hero { grid-template-columns: minmax(0, 1.6fr) minmax(20rem, 0.7fr); }
+      .section-heading { grid-template-columns: minmax(20rem, 0.9fr) minmax(24rem, 1.1fr); align-items: end; }
+      .catalog-tools { grid-template-columns: minmax(16rem, 2fr) repeat(2, minmax(10rem, 1fr)) auto; }
+      .reset-button { grid-column: auto; }
+      .component-row { grid-template-columns: minmax(12rem, 0.65fr) minmax(20rem, 1.25fr) minmax(16rem, 0.8fr); }
+      .component-row details { grid-column: auto; }
+      .evidence-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="shell">
+      <div class="masthead">
+        <a class="wordmark" href="#top" id="top">COMPOSABLE / SLM KIT</a>
+        <nav class="top-links" aria-label="Primary navigation">
+          <a href="#blueprints">Blueprints</a>
+          <a href="#catalog">Catalog</a>
+          <a href="#evidence">Evidence</a>
+          <a href="https://github.com/kevincouton/composable-slm-kit">GitHub ↗</a>
+        </nav>
+      </div>
+      <div class="hero">
+        <div>
+          <p class="eyebrow">A field guide to small-language-model construction</p>
+          <h1>Decisions before dependencies.</h1>
+        </div>
+        <div class="hero-copy">
+          <p class="lede">Six explicit blueprints. Nine component seams. One measured native reference.</p>
+          <p>Choose a training path, reject a poor fit, or adopt an existing model. The evidence stays attached to its exact source—and planned work stays planned.</p>
+          <a class="text-link" href="https://github.com/kevincouton/composable-slm-kit">Open the project on GitHub</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <noscript>
+    <div class="shell noscript-note">
+      <p><strong>JavaScript is off.</strong> The interactive catalog is unavailable, but every source remains readable:</p>
+      <ul>
+        <li><a href="./data.json">Download the joined catalog data</a></li>
+        <li><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/blueprints/archetypes.json">Read the six blueprint definitions</a></li>
+        <li><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/catalog/components.json">Read the component catalog</a></li>
+        <li><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Read the observed native evidence</a></li>
+      </ul>
+    </div>
+    <style>.requires-js { display: none !important; }</style>
+  </noscript>
+
+  <div class="shell">
+    <p class="loading-status" id="loading-status" role="status" aria-live="polite" aria-label="Loading catalog data">Loading catalog data…</p>
+    <div class="load-error" id="load-error" role="alert" hidden>
+      <p><strong>Could not load catalog data.</strong> <span id="error-detail">Check the connection or read the source files directly.</span></p>
+      <button class="button" id="retry-load" type="button">Retry loading data</button>
+      <a href="./data.json">Open data.json</a>
+    </div>
+  </div>
+
+  <main id="main-content" tabindex="-1">
+    <section class="section" id="blueprints" aria-labelledby="blueprints-title">
+      <div class="shell">
+        <div class="section-heading">
+          <div><p class="eyebrow"><span class="section-number">01</span>Decision paths</p><h2 id="blueprints-title">Start with the constraint.</h2></div>
+          <p>Each blueprint states when to choose it, when to reject it, and when an existing model is the better answer. Prerequisites and data contracts stay inspectable.</p>
+        </div>
+        <div class="requires-js blueprint-grid" id="blueprint-list" aria-busy="true"></div>
+      </div>
+    </section>
+
+    <section class="section" id="catalog" aria-labelledby="catalog-title">
+      <div class="shell">
+        <div class="section-heading">
+          <div><p class="eyebrow"><span class="section-number">02</span>Component catalog</p><h2 id="catalog-title">Inspect the seams.</h2></div>
+          <p>Search by package, role, or layer. Combine layer and pairing filters to narrow the field without hiding compatibility limits.</p>
+        </div>
+        <div class="requires-js">
+          <div class="catalog-tools" role="search" aria-label="Filter component catalog">
+            <div class="field">
+              <label for="catalog-search">Search components</label>
+              <input id="catalog-search" type="search" autocomplete="off" placeholder="Try tokenizer or evaluation" disabled>
+            </div>
+            <div class="field">
+              <label for="layer-filter">Layer</label>
+              <select id="layer-filter" disabled><option value="">All layers</option></select>
+            </div>
+            <div class="field">
+              <label for="pairing-filter">Pairs with</label>
+              <select id="pairing-filter" disabled><option value="">Any component</option></select>
+            </div>
+            <button class="button reset-button" id="reset-filters" type="button" hidden>Reset filters</button>
+          </div>
+          <div class="result-line">
+            <p id="result-count" role="status" aria-live="polite" aria-atomic="true">Waiting for catalog data…</p>
+            <span class="eyebrow">Observed limitations included</span>
+          </div>
+          <p class="empty-state" id="empty-state" role="status" hidden>No components match these filters. Reset them or try a broader search.</p>
+          <div class="catalog-list" id="component-list" aria-busy="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="evidence" aria-labelledby="evidence-title">
+      <div class="shell">
+        <div class="section-heading">
+          <div><p class="eyebrow"><span class="section-number">03</span>Observed evidence</p><h2 id="evidence-title">Measure mechanics, not mythology.</h2></div>
+          <p>Tests and timings are separate records. Every number belongs to the recorded source commit, binary, host, and two-thread configuration.</p>
+        </div>
+        <p class="evidence-warning"><strong>Toy mechanics only — not model quality, safety, usefulness, or production readiness.</strong> A tiny deterministic workflow can validate interfaces and performance without establishing assistant capability.</p>
+        <div class="evidence-grid">
+          <article class="evidence-item">
+            <h3>Repository tests</h3>
+            <p class="count">52</p>
+            <p>Repository tests passed at the benchmark source commit, including explicit network-isolation and forged-marker cases.</p>
+            <a class="evidence-source" id="repository-test-source" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Read the exact test record</a>
+          </article>
+          <article class="evidence-item">
+            <h3>Native reference tests</h3>
+            <p class="count">46</p>
+            <p>Rust tests passed with locked, offline dependencies; workflow tests include exact resume and cached-generation parity.</p>
+            <a class="evidence-source" id="native-test-source" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Read the exact reference record</a>
+          </article>
+          <article class="evidence-item">
+            <h3>Smoke timings</h3>
+            <p>One warmup followed by ten measured runs on the recorded host. These are host-specific mechanics measurements, not quality benchmarks.</p>
+            <a class="evidence-source" id="smoke-source" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Open the source at its recorded commit</a>
+          </article>
+        </div>
+        <div class="requires-js table-wrap" id="evidence-table" aria-busy="true"></div>
+        <p class="planned-evidence">No observed evidence for planned blueprints. The representation-learning path is decision-only, non-generative, and has no runtime or performance result.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <p>Composable SLM Kit · source-ordered, evidence-gated, dependency-free.</p>
+      <p><a href="./data.json">Data</a> · <a href="https://github.com/kevincouton/composable-slm-kit">Source</a> · <a href="#top">Back to top ↑</a></p>
+    </div>
+  </footer>
+
+  <script>
+    "use strict";
+
+    const DATA_URL = "./data.json";
+    const EVIDENCE_BASE_URL = "https://github.com/kevincouton/composable-slm-kit/blob/";
+    let siteData = null;
+
+    function byId(identifier) {
+      return document.getElementById(identifier);
+    }
+
+    function makeElement(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function makeList(items) {
+      const list = document.createElement("ul");
+      for (const item of items || []) {
+        list.append(makeElement("li", "", item));
+      }
+      return list;
+    }
+
+    function makeGuidance(title, items) {
+      const group = document.createElement("div");
+      group.append(makeElement("h4", "", title));
+      group.append(makeList(items));
+      return group;
+    }
+
+    function makeDetails(title, content) {
+      const details = document.createElement("details");
+      details.append(makeElement("summary", "", title));
+      const body = document.createElement("div");
+      if (typeof content === "string") {
+        body.append(makeElement("p", "", content));
+      } else {
+        body.append(content);
+      }
+      details.append(body);
+      return details;
+    }
+
+    function blueprintStatus(blueprint) {
+      if (blueprint.implementation_status === "planned") {
+        return "Planned · decision only · no observed evidence";
+      }
+      return blueprint.evidence
+        ? "Implemented · observed native evidence"
+        : "Implemented · evidence unavailable";
+    }
+
+    function evidenceSourceUrl(evidence) {
+      return `${EVIDENCE_BASE_URL}${evidence.benchmark_source_commit}/${evidence.document}`;
+    }
+
+    function renderBlueprints(blueprints) {
+      const container = byId("blueprint-list");
+      const cards = blueprints.map((blueprint) => {
+        const card = makeElement("article", "blueprint-card");
+        const top = makeElement("div", "card-top");
+        top.append(makeElement("h3", "", blueprint.id.replaceAll("-", " ")));
+        const status = makeElement("p", `status-badge${blueprint.evidence ? " proven" : ""}`, blueprintStatus(blueprint));
+        top.append(status);
+        card.append(top);
+
+        const layers = Object.keys(blueprint.required_layers || {}).join(" → ");
+        card.append(makeElement("p", "layer-line", layers));
+
+        const guidance = makeElement("div", "guidance");
+        guidance.append(makeGuidance("Choose when", blueprint.when_to_choose));
+        guidance.append(makeGuidance("Reject when", blueprint.when_not_to_choose));
+        const adopt = document.createElement("div");
+        adopt.append(makeElement("h4", "", "Adopt instead"));
+        adopt.append(makeElement("p", "", blueprint.adopt_instead));
+        guidance.append(adopt);
+        card.append(guidance);
+
+        if (blueprint.generation_boundary) {
+          card.append(makeElement("p", "scope-note", blueprint.generation_boundary));
+        }
+        if (blueprint.claim_limits) {
+          card.append(makeElement("p", "scope-note", blueprint.claim_limits));
+        }
+
+        card.append(makeDetails("Prerequisites & required fixtures", makeList([
+          ...(blueprint.prerequisites || []),
+          ...((blueprint.required_fixtures || []).map((fixture) => `Fixture: ${fixture}`)),
+        ])));
+        const schema = makeElement("pre", "", JSON.stringify(blueprint.minimum_data_schema, null, 2));
+        card.append(makeDetails("Minimum data schema", schema));
+
+        if (blueprint.evidence) {
+          const source = makeElement("a", "card-source", "Observed evidence at exact source commit ↗");
+          source.href = evidenceSourceUrl(blueprint.evidence);
+          card.append(source);
+        } else {
+          card.append(makeElement("p", "card-source", "No observed evidence. No implementation or performance result is claimed."));
+        }
+        return card;
+      });
+      container.replaceChildren(...cards);
+      container.setAttribute("aria-busy", "false");
+    }
+
+    function filterComponents(components, query, layer, pairing) {
+      const needle = query.trim().toLocaleLowerCase();
+      return components.filter((component) => {
+        const searchable = [
+          component.id, component.package, component.layer, component.role,
+          component.maturity, component.license,
+        ].join(" ").toLocaleLowerCase();
+        return (!needle || searchable.includes(needle))
+          && (!layer || component.layer === layer)
+          && (!pairing || (component.pairings || []).includes(pairing));
+      });
+    }
+
+    function renderComponents(components) {
+      const rows = components.map((component) => {
+        const row = makeElement("article", "component-row");
+        const identity = document.createElement("div");
+        const heading = document.createElement("h3");
+        const link = makeElement("a", "", component.id);
+        link.href = component.repository_url;
+        heading.append(link);
+        identity.append(heading);
+        identity.append(makeElement("p", "component-meta", `${component.layer} · ${component.maturity} · ${component.license}`));
+        row.append(identity);
+
+        const description = document.createElement("div");
+        description.append(makeElement("p", "component-role", component.role));
+        description.append(makeElement("p", "component-meta", `Package: ${component.package} · Pairs with: ${(component.pairings || []).join(", ")}`));
+        row.append(description);
+
+        const constraints = document.createElement("div");
+        constraints.append(makeElement("p", "", component.limitations));
+        constraints.append(makeElement("p", "", component.hardware_notes));
+        row.append(makeDetails("Constraints & hardware", constraints));
+        return row;
+      });
+      byId("component-list").replaceChildren(...rows);
+    }
+
+    function renderEvidence(blueprints) {
+      const proven = blueprints.find((blueprint) => blueprint.evidence);
+      if (!proven) throw new Error("The proven native evidence record is missing.");
+      const evidence = proven.evidence;
+      const source = evidenceSourceUrl(evidence);
+      for (const identifier of ("repository-test-source native-test-source smoke-source").split(" ")) {
+        byId(identifier).href = source;
+      }
+
+      const table = document.createElement("table");
+      table.append(makeElement("caption", "", `Observed native smoke timings · recorded ${evidence.recorded_date}`));
+      const head = document.createElement("thead");
+      const header = document.createElement("tr");
+      for (const label of ["Measurement", "Observed", "Scope"]) {
+        const cell = makeElement("th", "", label);
+        cell.scope = "col";
+        header.append(cell);
+      }
+      head.append(header);
+      table.append(head);
+      const body = document.createElement("tbody");
+      const measurements = evidence.measurements;
+      const rows = [
+        ["Canonical run median", `${measurements.canonical_run_median_seconds} s`, "10 runs after warmup"],
+        ["Four-token generation median", `${measurements.four_token_generation_median_seconds} s`, "startup included"],
+        ["Worst canonical-run RSS", `${measurements.worst_canonical_run_rss_mib} MiB`, "recorded host"],
+        ["Release binary", `${measurements.release_binary_bytes.toLocaleString("en-US")} bytes`, "recorded source commit"],
+        ["Direct runtime crates", String(measurements.direct_runtime_crates), "release dependency count"],
+        ["Non-test Rust LOC", measurements.non_test_rust_loc.toLocaleString("en-US"), "target missed; disclosed in source"],
+      ];
+      for (const values of rows) {
+        const row = document.createElement("tr");
+        values.forEach((value, index) => {
+          row.append(makeElement(index === 0 ? "th" : "td", index === 1 ? "numeric" : "", value));
+        });
+        body.append(row);
+      }
+      table.append(body);
+      byId("evidence-table").replaceChildren(table);
+      byId("evidence-table").setAttribute("aria-busy", "false");
+    }
+
+    function populateFilters(data) {
+      const layerFilter = byId("layer-filter");
+      const pairingFilter = byId("pairing-filter");
+      const layers = data.layers.map((layer) => {
+        const option = makeElement("option", "", layer);
+        option.value = layer;
+        return option;
+      });
+      layerFilter.replaceChildren(makeElement("option", "", "All layers"), ...layers);
+      layerFilter.firstElementChild.value = "";
+
+      const pairings = [...new Set(data.components.flatMap((component) => component.pairings || []))].sort();
+      const pairingOptions = pairings.map((pairing) => {
+        const option = makeElement("option", "", pairing);
+        option.value = pairing;
+        return option;
+      });
+      pairingFilter.replaceChildren(makeElement("option", "", "Any component"), ...pairingOptions);
+      pairingFilter.firstElementChild.value = "";
+    }
+
+    function applyFilters() {
+      if (!siteData) return;
+      const query = byId("catalog-search").value;
+      const layer = byId("layer-filter").value;
+      const pairing = byId("pairing-filter").value;
+      const filtered = filterComponents(siteData.components, query, layer, pairing);
+      renderComponents(filtered);
+      byId("result-count").textContent = `${filtered.length} of ${siteData.components.length} components`;
+      const emptyState = byId("empty-state");
+      emptyState.hidden = filtered.length !== 0;
+      if (filtered.length === 0) emptyState.hidden = false;
+      byId("reset-filters").hidden = !(query || layer || pairing);
+    }
+
+    function resetFilters() {
+      byId("catalog-search").value = "";
+      byId("layer-filter").value = "";
+      byId("pairing-filter").value = "";
+      applyFilters();
+      byId("catalog-search").focus();
+    }
+
+    function setFiltersDisabled(disabled) {
+      for (const identifier of ["catalog-search", "layer-filter", "pairing-filter"]) {
+        byId(identifier).disabled = disabled;
+      }
+    }
+
+    async function loadData() {
+      const loadingStatus = byId("loading-status");
+      const loadError = byId("load-error");
+      const retry = byId("retry-load");
+      loadError.hidden = true;
+      loadingStatus.hidden = false;
+      loadingStatus.textContent = "Loading catalog data…";
+      retry.disabled = true;
+      setFiltersDisabled(true);
+      byId("blueprint-list").setAttribute("aria-busy", "true");
+      byId("component-list").setAttribute("aria-busy", "true");
+      byId("evidence-table").setAttribute("aria-busy", "true");
+
+      try {
+        const response = await fetch(DATA_URL, { headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error(`Request failed with HTTP ${response.status}.`);
+        const data = await response.json();
+        if (!data || !Array.isArray(data.components) || !Array.isArray(data.blueprints) || !Array.isArray(data.layers)) {
+          throw new Error("The JSON response does not match the catalog schema.");
+        }
+        if (data.blueprints.length !== 6 || data.components.length === 0) {
+          throw new Error("The catalog response is incomplete.");
+        }
+        siteData = data;
+        renderBlueprints(data.blueprints);
+        populateFilters(data);
+        applyFilters();
+        renderEvidence(data.blueprints);
+        setFiltersDisabled(false);
+      } catch (error) {
+        siteData = null;
+        byId("blueprint-list").replaceChildren();
+        byId("component-list").replaceChildren();
+        byId("evidence-table").replaceChildren();
+        byId("result-count").textContent = "Catalog unavailable";
+        byId("empty-state").hidden = true;
+        byId("error-detail").textContent = `${error.message} Check the connection or open the source data directly.`;
+        loadError.hidden = false;
+      } finally {
+        loadingStatus.hidden = true;
+        retry.disabled = false;
+        for (const identifier of ["blueprint-list", "component-list", "evidence-table"]) {
+          byId(identifier).setAttribute("aria-busy", "false");
+        }
+      }
+    }
+
+    if (typeof document !== "undefined") {
+      byId("catalog-search").addEventListener("input", applyFilters);
+      byId("layer-filter").addEventListener("change", applyFilters);
+      byId("pairing-filter").addEventListener("change", applyFilters);
+      byId("reset-filters").addEventListener("click", resetFilters);
+      byId("retry-load").addEventListener("click", loadData);
+      loadData();
+    }
+  </script>
+</body>
+</html>

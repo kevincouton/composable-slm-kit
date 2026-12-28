@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import copy
+from html.parser import HTMLParser
 import json
 from pathlib import Path
+import re
+import shutil
+import subprocess
 import tempfile
 import unittest
+from urllib.parse import urlsplit
+import xml.etree.ElementTree as ET
 
 from tools import generate_site
 
@@ -254,6 +260,255 @@ class SiteDataTests(unittest.TestCase):
             drifted.write_bytes(rendered.replace(b"\n", b"\r\n"))
             with self.assertRaises(AssertionError):
                 assert_no_data_drift(self, drifted)
+
+
+class ParsedPage(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: list[tuple[str, dict[str, str]]] = []
+        self.text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append((tag, {key: value or "" for key, value in attrs}))
+
+    def handle_data(self, data: str) -> None:
+        self.text.append(data)
+
+
+class StaticPageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.path = ROOT / "docs/index.html"
+        self.assertTrue(self.path.is_file(), "docs/index.html is missing")
+        self.html = self.path.read_text(encoding="utf-8")
+        self.parser = ParsedPage()
+        self.parser.feed(self.html)
+        self.script = "\n".join(
+            re.findall(r"<script>(.*?)</script>", self.html, flags=re.DOTALL)
+        )
+
+    def attributes(self, tag: str, identifier: str) -> dict[str, str]:
+        for candidate, attrs in self.parser.tags:
+            if candidate == tag and attrs.get("id") == identifier:
+                return attrs
+        self.fail(f"missing {tag}#{identifier}")
+
+    def test_semantic_landmarks_and_anchored_sections(self) -> None:
+        names = [tag for tag, _ in self.parser.tags]
+        for landmark in ("header", "nav", "main", "footer", "h1"):
+            self.assertIn(landmark, names)
+        self.assertEqual(self.attributes("main", "main-content").get("tabindex"), "-1")
+        section_ids = {
+            attrs.get("id") for tag, attrs in self.parser.tags if tag == "section"
+        }
+        self.assertTrue({"blueprints", "catalog", "evidence"} <= section_ids)
+        for anchor in ("blueprints", "catalog", "evidence"):
+            self.assertIn(f'href="#{anchor}"', self.html)
+
+    def test_skip_link_and_visible_focus_styles(self) -> None:
+        skip = next(
+            attrs for tag, attrs in self.parser.tags
+            if tag == "a" and attrs.get("class") == "skip-link"
+        )
+        self.assertEqual(skip.get("href"), "#main-content")
+        self.assertIn(":focus-visible", self.html)
+        self.assertRegex(self.html, r"outline:\s*[^;]+")
+        self.assertIn("@media (prefers-reduced-motion: reduce)", self.html)
+
+    def test_filter_labels_live_count_and_working_controls(self) -> None:
+        for identifier in ("catalog-search", "layer-filter", "pairing-filter"):
+            control = self.attributes("input" if identifier == "catalog-search" else "select", identifier)
+            label = next(
+                (attrs for tag, attrs in self.parser.tags
+                 if tag == "label" and attrs.get("for") == identifier),
+                None,
+            )
+            self.assertIsNotNone(label, f"missing label for {identifier}")
+            self.assertTrue(control.get("id"))
+        self.assertEqual(self.attributes("p", "result-count").get("aria-live"), "polite")
+        self.assertEqual(self.attributes("p", "result-count").get("role"), "status")
+        self.assertEqual(self.attributes("button", "reset-filters").get("type"), "button")
+        self.assertEqual(self.attributes("button", "retry-load").get("type"), "button")
+        self.assertIn('addEventListener("input", applyFilters)', self.script)
+        self.assertIn('addEventListener("change", applyFilters)', self.script)
+        self.assertIn('addEventListener("click", resetFilters)', self.script)
+        self.assertIn('addEventListener("click", loadData)', self.script)
+
+    def test_relative_data_url_and_real_loading_error_empty_states(self) -> None:
+        self.assertIn('const DATA_URL = "./data.json";', self.script)
+        self.assertIn("fetch(DATA_URL", self.script)
+        self.assertEqual(self.attributes("p", "loading-status").get("role"), "status")
+        self.assertIn("Loading", self.attributes("p", "loading-status").get("aria-label", "Loading"))
+        self.assertEqual(self.attributes("div", "load-error").get("role"), "alert")
+        self.assertIn("hidden", self.attributes("div", "load-error"))
+        self.assertIn("hidden", self.attributes("p", "empty-state"))
+        page_text = " ".join(self.parser.text)
+        self.assertIn("Could not load catalog data", page_text)
+        self.assertIn("No components match", page_text)
+        self.assertIn("loadError.hidden = false", self.script)
+        self.assertIn("emptyState.hidden = false", self.script)
+        self.assertIn("loadingStatus.hidden = true", self.script)
+
+    def test_canonical_open_graph_and_descriptive_metadata(self) -> None:
+        canonical = next(
+            attrs.get("href") for tag, attrs in self.parser.tags
+            if tag == "link" and attrs.get("rel") == "canonical"
+        )
+        self.assertEqual(canonical, "https://kevincouton.github.io/composable-slm-kit/")
+        meta = {
+            attrs.get("property", attrs.get("name")): attrs.get("content")
+            for tag, attrs in self.parser.tags if tag == "meta"
+        }
+        self.assertTrue(meta.get("description"))
+        self.assertEqual(meta.get("og:url"), canonical)
+        self.assertEqual(meta.get("og:type"), "website")
+        self.assertTrue(meta.get("og:title"))
+        self.assertTrue(meta.get("og:description"))
+        self.assertEqual(meta.get("twitter:card"), "summary")
+
+    def test_responsive_grid_readable_type_and_local_font_stacks(self) -> None:
+        self.assertIn("display: grid", self.html)
+        self.assertIn("minmax(", self.html)
+        self.assertIn("@media (min-width: 48rem)", self.html)
+        self.assertIn("@media (min-width: 64rem)", self.html)
+        self.assertRegex(self.html, r"body\s*\{[^}]*font-size:\s*1rem")
+        self.assertIn("Georgia", self.html)
+        self.assertIn("system-ui", self.html)
+        self.assertIn("clamp(", self.html)
+
+    def test_noscript_source_links_and_static_project_links(self) -> None:
+        noscript = re.search(r"<noscript>(.*?)</noscript>", self.html, flags=re.DOTALL)
+        self.assertIsNotNone(noscript)
+        fallback = noscript.group(1)
+        self.assertIn("https://github.com/kevincouton/composable-slm-kit", fallback)
+        self.assertIn("blueprints/archetypes.json", fallback)
+        self.assertIn("catalog/components.json", fallback)
+        self.assertIn('./data.json', fallback)
+        self.assertIn("Open the project on GitHub", " ".join(self.parser.text))
+
+    def test_native_details_guidance_and_jepa_non_generative_status(self) -> None:
+        for function_name in ("renderBlueprints", "renderComponents", "renderEvidence"):
+            self.assertIn(f"function {function_name}", self.script)
+        self.assertIn('document.createElement("details")', self.script)
+        for heading in ("Choose when", "Reject when", "Adopt instead"):
+            self.assertIn(heading, self.script)
+        self.assertIn("blueprint.generation_boundary", self.script)
+        self.assertIn("blueprint.claim_limits", self.script)
+        self.assertIn("Planned · decision only · no observed evidence", self.script)
+        self.assertNotIn("jepa-encoder", re.sub(r"<script>.*</script>", "", self.html, flags=re.DOTALL))
+
+    def test_evidence_separates_tests_and_smoke_with_exact_source_links(self) -> None:
+        page_text = " ".join(self.parser.text)
+        for heading in ("Repository tests", "Native reference tests", "Smoke timings"):
+            self.assertIn(heading, page_text)
+        self.assertIn("52", page_text)
+        self.assertIn("46", page_text)
+        self.assertIn("mechanics", page_text)
+        self.assertIn("not model quality", page_text)
+        self.assertIn("evidence.benchmark_source_commit", self.script)
+        self.assertIn("evidence.document", self.script)
+        self.assertIn("https://github.com/kevincouton/composable-slm-kit/blob/", self.script)
+        self.assertIn("No observed evidence for planned blueprints", page_text)
+
+    def test_no_remote_assets_nested_cards_or_animation_dependency(self) -> None:
+        for tag, attrs in self.parser.tags:
+            if tag in ("script", "img", "iframe", "video", "audio"):
+                self.assertNotIn("src", attrs)
+            if tag == "link" and attrs.get("rel") == "stylesheet":
+                self.fail("external or separate stylesheets are not allowed")
+        self.assertNotIn("@import", self.html)
+        self.assertNotIn("linear-gradient", self.html)
+        self.assertNotIn("@keyframes", self.html)
+        self.assertNotIn("blueprint-card blueprint-card", self.html)
+        self.assertNotIn("requestAnimationFrame", self.script)
+
+    def test_local_links_resolve_and_support_files_are_valid(self) -> None:
+        for tag, attrs in self.parser.tags:
+            target = attrs.get("href" if tag in ("a", "link") else "src")
+            if not target or target.startswith(("#", "http://", "https://", "mailto:")):
+                continue
+            path = urlsplit(target).path
+            resolved = (self.path.parent / path).resolve()
+            self.assertTrue(resolved.is_file(), f"broken local link: {target}")
+        self.assertEqual((ROOT / "docs/.nojekyll").read_bytes(), b"")
+        robots = (ROOT / "docs/robots.txt").read_text(encoding="utf-8")
+        self.assertIn("User-agent: *", robots)
+        self.assertIn("Allow: /", robots)
+        self.assertIn(
+            "Sitemap: https://kevincouton.github.io/composable-slm-kit/sitemap.xml",
+            robots,
+        )
+        sitemap = ET.parse(ROOT / "docs/sitemap.xml").getroot()
+        location = sitemap.find("{http://www.sitemaps.org/schemas/sitemap/0.9}url/{http://www.sitemaps.org/schemas/sitemap/0.9}loc")
+        self.assertIsNotNone(location)
+        self.assertEqual(location.text, "https://kevincouton.github.io/composable-slm-kit/")
+
+    def test_inline_javascript_syntax_with_installed_node(self) -> None:
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is not installed")
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "site.js"
+            script.write_text(self.script, encoding="utf-8")
+            result = subprocess.run(
+                [node, "--check", str(script)], capture_output=True, text=True, check=False
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def run_javascript(self, expression: str) -> object:
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is not installed")
+        result = subprocess.run(
+            [node],
+            input=self.script + f"\nconsole.log(JSON.stringify({expression}));\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_component_filters_search_layer_pairing_and_empty_result(self) -> None:
+        components = [
+            {
+                "id": "datasets", "package": "datasets", "layer": "data",
+                "role": "Load original records", "pairings": ["transformers"],
+            },
+            {
+                "id": "transformers", "package": "transformers", "layer": "model",
+                "role": "Load model definitions", "pairings": ["tokenizers"],
+            },
+        ]
+        expression = f"""({{
+            query: filterComponents({json.dumps(components)}, 'original', '', '').map(x => x.id),
+            layer: filterComponents({json.dumps(components)}, '', 'model', '').map(x => x.id),
+            pairing: filterComponents({json.dumps(components)}, '', '', 'tokenizers').map(x => x.id),
+            combined: filterComponents({json.dumps(components)}, 'model', 'model', 'tokenizers').map(x => x.id),
+            empty: filterComponents({json.dumps(components)}, 'not-present', '', '').map(x => x.id)
+        }})"""
+        self.assertEqual(
+            self.run_javascript(expression),
+            {
+                "query": ["datasets"], "layer": ["transformers"],
+                "pairing": ["transformers"], "combined": ["transformers"], "empty": [],
+            },
+        )
+
+    def test_jepa_status_and_exact_evidence_url_are_derived_from_data(self) -> None:
+        expression = """({
+            status: blueprintStatus({id: 'jepa-encoder', implementation_status: 'planned', evidence: null}),
+            source: evidenceSourceUrl({
+                benchmark_source_commit: '8c1b613449531d912c27053d2cb0d81f78bc9ad5',
+                document: 'implementations/scratch-toy-dialog/docs/PERF.md'
+            })
+        })"""
+        self.assertEqual(
+            self.run_javascript(expression),
+            {
+                "status": "Planned · decision only · no observed evidence",
+                "source": "https://github.com/kevincouton/composable-slm-kit/blob/8c1b613449531d912c27053d2cb0d81f78bc9ad5/implementations/scratch-toy-dialog/docs/PERF.md",
+            },
+        )
 
 
 if __name__ == "__main__":
