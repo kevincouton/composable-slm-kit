@@ -41,6 +41,12 @@ pub struct CheckpointMetadata {
     pub parent_sha256: Option<String>,
     pub data_sha256: BTreeMap<String, String>,
     pub seed: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<Value>,
     pub created_at: String,
 }
 
@@ -63,6 +69,9 @@ impl CheckpointMetadata {
             parent_sha256,
             data_sha256: BTreeMap::from([(stage.as_str().into(), dataset_digest)]),
             seed,
+            run_id: None,
+            notes: None,
+            environment: None,
             created_at: utc_now()?,
         };
         metadata.validate()?;

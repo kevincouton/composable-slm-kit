@@ -219,9 +219,9 @@ fn weighted_loss(batches: &[(f64, usize)]) -> Result<f64> {
     let mut total = 0.0;
     let mut tokens = 0usize;
     for &(batch_loss, count) in batches {
-        if !batch_loss.is_finite() || count == 0 {
+        if !batch_loss.is_finite() || batch_loss < 0.0 || count == 0 {
             return Err(Error::new(
-                "held-out batches need finite loss and supervised tokens",
+                "held-out batches need finite non-negative loss and supervised tokens",
             ));
         }
         total += batch_loss * count as f64;
@@ -235,15 +235,15 @@ fn weighted_loss(batches: &[(f64, usize)]) -> Result<f64> {
         ));
     }
     let loss = total / tokens as f64;
-    if !loss.is_finite() {
-        return Err(Error::new("held-out loss must be finite"));
+    if !loss.is_finite() || loss < 0.0 {
+        return Err(Error::new("held-out loss must be finite and non-negative"));
     }
     Ok(loss)
 }
 
 fn safe_perplexity(loss: f64) -> Result<Option<f64>> {
-    if !loss.is_finite() {
-        return Err(Error::new("held-out loss must be finite"));
+    if !loss.is_finite() || loss < 0.0 {
+        return Err(Error::new("held-out loss must be finite and non-negative"));
     }
     let perplexity = loss.exp();
     Ok(perplexity.is_finite().then_some(perplexity))
@@ -280,9 +280,9 @@ fn batch_loss(logits: &candle_core::Tensor, labels: &candle_core::Tensor) -> Res
         total += normalizer - f64::from(row[label as usize]);
         count += 1;
     }
-    if count == 0 || !total.is_finite() {
+    if count == 0 || !total.is_finite() || total < 0.0 {
         return Err(Error::new(
-            "held-out batch contains no finite supervised loss",
+            "held-out batch contains no finite non-negative supervised loss",
         ));
     }
     Ok((total / count as f64, count))
@@ -441,19 +441,13 @@ fn run(options: RunOptions) -> Result<Value> {
         .as_ref()
         .map(|path| load_checkpoint(path).map(|checkpoint| checkpoint.metadata.stage))
         .transpose()?;
-    if options.resume.is_none()
-        && [
-            "pretrain.safetensors",
-            "sft.safetensors",
-            "evaluation.json",
-            "summary.json",
-        ]
-        .iter()
-        .any(|name| options.output.join(name).exists())
-    {
-        return Err(Error::new(
-            "output contains a previous run; use a new directory or --resume",
-        ));
+    if options.resume.is_none() && options.output.exists() {
+        let mut entries = fs::read_dir(&options.output)?;
+        if entries.next().transpose()?.is_some() {
+            return Err(Error::new(
+                "output directory must be empty for a fresh run; use a new directory or --resume",
+            ));
+        }
     }
     fs::create_dir_all(&options.output)?;
     if resumed_stage == Some(Stage::Sft) && !options.output.join("pretrain.safetensors").is_file() {
@@ -562,6 +556,7 @@ mod tests {
         assert!(weighted_loss(&[]).is_err());
         assert!(weighted_loss(&[(1.0, 0)]).is_err());
         assert!(weighted_loss(&[(f64::NAN, 1)]).is_err());
+        assert!(weighted_loss(&[(-1.0, 1)]).is_err());
     }
 
     #[test]

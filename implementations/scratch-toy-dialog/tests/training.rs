@@ -156,6 +156,44 @@ fn assert_model_equal(expected: &BTreeMap<String, Tensor>, actual: &BTreeMap<Str
 }
 
 #[test]
+fn optional_checkpoint_metadata_loads_round_trips_and_keeps_unknown_fields_denied() {
+    let directory = TempDir::new();
+    let config = config(16, 16);
+    let path = directory.join("optional.safetensors");
+    fixture_checkpoint(&path, config, metadata(Stage::Pretrain, config, None)).unwrap();
+    rewrite_state(&path, |state| {
+        state["metadata"]["run_id"] = json!("review-run-42");
+        state["metadata"]["notes"] = json!("optional operator note");
+        state["metadata"]["environment"] = json!({"device": "cpu", "threads": 2});
+    });
+    let loaded = load_checkpoint(&path).unwrap();
+    let serialized = serde_json::to_value(&loaded.metadata).unwrap();
+    assert_eq!(serialized["run_id"], "review-run-42");
+    assert_eq!(serialized["notes"], "optional operator note");
+    assert_eq!(
+        serialized["environment"],
+        json!({"device": "cpu", "threads": 2})
+    );
+
+    let round_trip = directory.join("round-trip.safetensors");
+    fixture_checkpoint(&round_trip, config, loaded.metadata.clone()).unwrap();
+    let reloaded = load_checkpoint(&round_trip).unwrap();
+    assert_eq!(reloaded.metadata, loaded.metadata);
+
+    let defaults = serde_json::to_value(metadata(Stage::Pretrain, config, None)).unwrap();
+    for name in ["run_id", "notes", "environment"] {
+        assert!(
+            defaults.get(name).is_none(),
+            "{name} must be skipped when absent"
+        );
+    }
+    rewrite_state(&round_trip, |state| {
+        state["metadata"]["unexpected"] = json!(true);
+    });
+    assert!(load_checkpoint(&round_trip).is_err());
+}
+
+#[test]
 fn canonical_metadata_and_file_digests_are_exact() {
     let value = json!({"b": 1, "a": [true, null, "é"]});
     let expected = b"{\"a\":[true,null,\"\xc3\xa9\"],\"b\":1}";
@@ -414,6 +452,10 @@ fn fixed_thirty_step_cpu_overfit_criterion_is_met() {
         train_pretrain(config(32, 32), train, &data, directory.join("run"), None).unwrap();
     let records = metrics(&directory.join("run/metrics.jsonl"));
     assert_eq!(records.len(), 30);
+    for record in &records {
+        let loss = record["loss"].as_f64().unwrap();
+        assert!(loss.is_finite() && loss > 0.0, "invalid loss: {loss}");
+    }
     let mean = |records: &[Value]| {
         records
             .iter()
@@ -455,6 +497,8 @@ fn cosine_schedule_accumulation_and_clipping_are_recorded() {
         let expected = 0.01 * 0.5 * (1.0 + (std::f64::consts::PI * step as f64 / 4.0).cos());
         assert!((record["learning_rate"].as_f64().unwrap() - expected).abs() < 1e-12);
         assert!(record["gradient_norm"].as_f64().unwrap().is_finite());
+        let loss = record["loss"].as_f64().unwrap();
+        assert!(loss.is_finite() && loss > 0.0, "invalid loss: {loss}");
     }
     let loaded = load_checkpoint(&checkpoint).unwrap();
     assert_eq!(loaded.training_state.microbatch_cursor, 0);

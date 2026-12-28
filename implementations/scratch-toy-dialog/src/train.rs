@@ -366,8 +366,8 @@ fn supervised_loss(logits: &Tensor, labels: &Tensor) -> Result<Tensor> {
     let maximum = logits.max_keepdim(2)?;
     let shifted = logits.broadcast_sub(&maximum)?;
     let normalizer = (shifted.exp()?.sum_keepdim(2)?.log()? + maximum)?;
-    let selected = logits
-        .broadcast_sub(&normalizer)?
+    let selected = normalizer
+        .broadcast_sub(logits)?
         .gather(&indices, 2)?
         .squeeze(2)?;
     let mask = labels.ne(-100)?.to_dtype(DType::F32)?;
@@ -767,6 +767,63 @@ mod tests {
         assert!(
             (f64::from(actual) - expected).abs() < 2e-6,
             "actual={actual}, expected={expected}"
+        );
+    }
+
+    #[test]
+    fn supervised_cross_entropy_has_an_independent_positive_known_answer() {
+        let logits = Tensor::from_vec(
+            vec![0.0f32, 0.0, 2.0, 0.0, 100.0, -100.0],
+            (1, 3, 2),
+            &Device::Cpu,
+        )
+        .unwrap();
+        let labels = Tensor::from_vec(vec![0i64, 0, -100], (1, 3), &Device::Cpu).unwrap();
+        let loss = supervised_loss(&logits, &labels)
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        let expected = (std::f64::consts::LN_2 + (1.0 + 2.0f64.exp()).ln() - 2.0) / 2.0;
+        assert!(loss.is_finite() && loss > 0.0);
+        assert_close(loss, expected);
+    }
+
+    #[test]
+    fn cross_entropy_gradient_step_decreases_the_training_objective() {
+        let model = ToyModel::new(
+            ModelConfig {
+                vocab_size: 260,
+                hidden_size: 2,
+                num_layers: 1,
+                num_heads: 1,
+                max_seq_len: 4,
+                rope_theta: 10_000.0,
+                rms_norm_eps: 1e-5,
+            },
+            13,
+        )
+        .unwrap();
+        let input = Tensor::from_vec(vec![1u32, 2, 3, 4], (1, 4), &Device::Cpu).unwrap();
+        let labels = Tensor::from_vec(vec![-100i64, 2, 3, 4], (1, 4), &Device::Cpu).unwrap();
+        let initial = supervised_loss(&model.forward(&input).unwrap(), &labels).unwrap();
+        let initial_value = initial.to_scalar::<f32>().unwrap();
+        assert!(initial_value.is_finite() && initial_value > 0.0);
+        let backward = initial.backward().unwrap();
+        let gradients = model
+            .named_parameters()
+            .into_iter()
+            .map(|(name, parameter)| (name, backward.get(parameter.as_tensor()).unwrap().detach()))
+            .collect::<BTreeMap<_, _>>();
+        let mut optimizer = AdamW::new(&model, 0.003).unwrap();
+        optimizer.step(&model, &gradients, 1e6).unwrap();
+        let updated = supervised_loss(&model.forward(&input).unwrap(), &labels)
+            .unwrap()
+            .to_scalar::<f32>()
+            .unwrap();
+        assert!(updated.is_finite() && updated > 0.0);
+        assert!(
+            updated < initial_value,
+            "cross-entropy must decrease after descending its gradient: initial={initial_value}, updated={updated}"
         );
     }
 

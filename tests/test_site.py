@@ -385,6 +385,18 @@ class StaticPageTests(unittest.TestCase):
         self.assertIn('./data.json', fallback)
         self.assertIn("Open the project on GitHub", " ".join(self.parser.text))
 
+    def test_dynamic_measurement_rows_use_scoped_row_headers(self) -> None:
+        renderer = self.script.split("for (const values of rows) {", 1)[1].split(
+            "table.append(body);", 1
+        )[0]
+        self.assertIn('index === 0 ? "th" : "td"', renderer)
+        self.assertIn("const cell = makeElement(", renderer)
+        self.assertRegex(
+            renderer,
+            r'if \(index === 0\) \{\s*cell\.scope = "row";\s*\}',
+        )
+        self.assertIn("row.append(cell);", renderer)
+
     def test_native_details_guidance_and_jepa_non_generative_status(self) -> None:
         for function_name in ("renderBlueprints", "renderComponents", "renderEvidence"):
             self.assertIn(f"function {function_name}", self.script)

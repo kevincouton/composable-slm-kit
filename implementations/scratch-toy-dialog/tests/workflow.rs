@@ -1,9 +1,10 @@
+use safetensors::{SafeTensors, serialize};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use toy_slm::artifact::load_checkpoint;
+use toy_slm::artifact::{canonical_json_bytes, load_checkpoint};
 use toy_slm::model::ModelConfig;
 use toy_slm::train::{TrainConfig, train_pretrain, train_sft};
 
@@ -64,6 +65,27 @@ fn run(output: &Path, steps: u64) -> Value {
 
 fn read_json(path: impl AsRef<Path>) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn add_optional_checkpoint_metadata(path: &Path) {
+    let bytes = fs::read(path).unwrap();
+    let tensors = SafeTensors::deserialize(&bytes).unwrap();
+    let mut file_metadata = SafeTensors::read_metadata(&bytes)
+        .unwrap()
+        .1
+        .metadata()
+        .clone()
+        .unwrap();
+    let mut state: Value = serde_json::from_str(&file_metadata["checkpoint"]).unwrap();
+    state["metadata"]["run_id"] = json!("resume-with-optional-metadata");
+    state["metadata"]["notes"] = json!("compatible optional note");
+    state["metadata"]["environment"] = json!({"device": "cpu", "network": "disabled"});
+    file_metadata.insert(
+        "checkpoint".into(),
+        String::from_utf8(canonical_json_bytes(&state).unwrap()).unwrap(),
+    );
+    let views = tensors.tensors();
+    fs::write(path, serialize(views, Some(file_metadata)).unwrap()).unwrap();
 }
 
 fn assert_finite(value: &Value) -> f64 {
@@ -129,6 +151,7 @@ fn run_writes_atomic_artifacts_and_deterministic_evaluation() {
     let directory = TempDir::new();
     let first_output = directory.join("first");
     let second_output = directory.join("second");
+    fs::create_dir_all(&first_output).unwrap();
     let first = run(&first_output, 2);
     let second = run(&second_output, 2);
 
@@ -178,6 +201,39 @@ fn run_writes_atomic_artifacts_and_deterministic_evaluation() {
 }
 
 #[test]
+fn fresh_run_rejects_every_nonempty_output_without_touching_user_data() {
+    for relative in [
+        "pretrain/sentinel.bin",
+        "sft/nested/sentinel.bin",
+        "unrelated/keep.txt",
+        "notes.txt",
+    ] {
+        let directory = TempDir::new();
+        let output = directory.join("out");
+        let sentinel = output.join(relative);
+        fs::create_dir_all(sentinel.parent().unwrap()).unwrap();
+        let contents = format!("unrelated user bytes: {relative}\0").into_bytes();
+        fs::write(&sentinel, &contents).unwrap();
+        let result = invoke(&["run", "--output", output.to_str().unwrap(), "--steps", "1"]);
+        assert_eq!(result.status.code(), Some(2), "{relative}");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(stderr.contains("must be empty"), "{stderr}");
+        assert_eq!(fs::read(&sentinel).unwrap(), contents, "{relative}");
+        assert!(!output.join("pretrain.safetensors").exists());
+        assert!(!output.join("sft.safetensors").exists());
+    }
+
+    let directory = TempDir::new();
+    let output = directory.join("out");
+    let empty_but_unowned = output.join("unrelated-empty");
+    fs::create_dir_all(&empty_but_unowned).unwrap();
+    let result = invoke(&["run", "--output", output.to_str().unwrap(), "--steps", "1"]);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(empty_but_unowned.is_dir());
+    assert_eq!(fs::read_dir(&empty_but_unowned).unwrap().count(), 0);
+}
+
+#[test]
 fn resume_from_optimizer_boundary_exactly_matches_uninterrupted_sft() {
     let directory = TempDir::new();
     let output = directory.join("out");
@@ -216,6 +272,28 @@ fn resume_from_optimizer_boundary_exactly_matches_uninterrupted_sft() {
     )
     .unwrap();
     let resume = sft_dir.join("steps/sft-00000001.safetensors");
+    add_optional_checkpoint_metadata(&resume);
+    let optional = load_checkpoint(&resume).unwrap();
+    let optional_json = serde_json::to_value(&optional.metadata).unwrap();
+    assert_eq!(optional_json["run_id"], "resume-with-optional-metadata");
+    assert_eq!(optional_json["notes"], "compatible optional note");
+    assert_eq!(
+        optional_json["environment"],
+        json!({"device": "cpu", "network": "disabled"})
+    );
+    let generated = invoke(&[
+        "generate",
+        resume.to_str().unwrap(),
+        "--prompt",
+        "hello",
+        "--max-new-tokens",
+        "2",
+    ]);
+    assert!(
+        generated.status.success(),
+        "generation with optional metadata failed: {}",
+        String::from_utf8_lossy(&generated.stderr)
+    );
     let result = invoke(&[
         "run",
         "--output",
