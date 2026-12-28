@@ -1,0 +1,157 @@
+{
+  "components": [
+    {
+      "hardware_notes": "CPU and disk/memory requirements depend on dataset size and format.",
+      "id": "datasets",
+      "layer": "data",
+      "license": "Apache-2.0",
+      "limitations": "Dataset rights, quality, and provenance remain the user's responsibility; the library does not supply them.",
+      "maturity": "mature",
+      "package": "datasets",
+      "pairings": [
+        "transformers",
+        "trl",
+        "lm-evaluation-harness"
+      ],
+      "repository_url": "https://github.com/huggingface/datasets",
+      "role": "Load, transform, and share datasets for machine-learning workflows."
+    },
+    {
+      "hardware_notes": "Tokenizer training is normally CPU-bound; corpus size drives time and memory.",
+      "id": "tokenizers",
+      "layer": "tokenization",
+      "license": "Apache-2.0",
+      "limitations": "A tokenizer does not include model weights; vocabulary and special tokens must match the checkpoint.",
+      "maturity": "mature",
+      "package": "tokenizers",
+      "pairings": [
+        "transformers",
+        "peft",
+        "trl"
+      ],
+      "repository_url": "https://github.com/huggingface/tokenizers",
+      "role": "Train and run tokenizers, including fast tokenizer implementations used by model libraries."
+    },
+    {
+      "hardware_notes": "CPU inference is possible for supported small models; memory and accelerator needs depend on architecture and checkpoint size.",
+      "id": "transformers",
+      "layer": "model",
+      "license": "Apache-2.0",
+      "limitations": "Model support and checkpoint licenses vary; library availability does not establish model quality or usage rights.",
+      "maturity": "mature",
+      "package": "transformers",
+      "pairings": [
+        "tokenizers",
+        "pytorch",
+        "peft",
+        "trl",
+        "safetensors"
+      ],
+      "repository_url": "https://github.com/huggingface/transformers",
+      "role": "Provide model definitions, pretrained-model loading, tokenization interfaces, and inference APIs."
+    },
+    {
+      "hardware_notes": "Runs on CPU and supported accelerators; training memory depends on model, batch, sequence length, and optimizer state.",
+      "id": "pytorch",
+      "layer": "training",
+      "license": "BSD-3-Clause",
+      "limitations": "It is a general-purpose framework, not a complete language-model data, training, or evaluation recipe.",
+      "maturity": "mature",
+      "package": "torch",
+      "pairings": [
+        "transformers",
+        "peft",
+        "trl",
+        "safetensors",
+        "vllm"
+      ],
+      "repository_url": "https://github.com/pytorch/pytorch",
+      "role": "Provide tensor computation, automatic differentiation, optimization, and accelerator support."
+    },
+    {
+      "hardware_notes": "Adapters reduce trainable-parameter and optimizer memory; base-model activations and weights still consume resources.",
+      "id": "peft",
+      "layer": "adaptation",
+      "license": "Apache-2.0",
+      "limitations": "Method support depends on model architecture; an adapter requires a compatible base checkpoint and does not guarantee domain gains.",
+      "maturity": "mature",
+      "package": "peft",
+      "pairings": [
+        "transformers",
+        "pytorch",
+        "trl",
+        "safetensors"
+      ],
+      "repository_url": "https://github.com/huggingface/peft",
+      "role": "Apply parameter-efficient fine-tuning methods such as LoRA to compatible models."
+    },
+    {
+      "hardware_notes": "Requirements depend on the selected trainer, model, sequence lengths, and whether reference-model state is needed.",
+      "id": "trl",
+      "layer": "preference",
+      "license": "Apache-2.0",
+      "limitations": "The library does not provide an SFT checkpoint, preference data, or evidence that alignment improved.",
+      "maturity": "mature",
+      "package": "trl",
+      "pairings": [
+        "datasets",
+        "transformers",
+        "pytorch",
+        "peft"
+      ],
+      "repository_url": "https://github.com/huggingface/trl",
+      "role": "Provide post-training trainers, including supervised fine-tuning and preference-optimization workflows."
+    },
+    {
+      "hardware_notes": "Small models can run on CPU; backend, model size, task data, and batch settings determine runtime and memory.",
+      "id": "lm-evaluation-harness",
+      "layer": "evaluation",
+      "license": "MIT",
+      "limitations": "Scores depend on harness, task, prompt, and model versions; benchmark results do not replace task-specific evaluation.",
+      "maturity": "mature",
+      "package": "lm-eval",
+      "pairings": [
+        "datasets",
+        "transformers",
+        "vllm"
+      ],
+      "repository_url": "https://github.com/EleutherAI/lm-evaluation-harness",
+      "role": "Run reproducible few-shot language-model evaluations across configurable tasks and model backends."
+    },
+    {
+      "hardware_notes": "Storage and memory use are dominated by tensor shapes and dtypes rather than compute hardware.",
+      "id": "safetensors",
+      "layer": "artifacts",
+      "license": "Apache-2.0",
+      "limitations": "It stores tensors, not a complete training lineage, evaluation report, tokenizer, or usage license.",
+      "maturity": "mature",
+      "package": "safetensors",
+      "pairings": [
+        "transformers",
+        "pytorch",
+        "peft",
+        "vllm"
+      ],
+      "repository_url": "https://github.com/safetensors/safetensors",
+      "role": "Serialize and load tensors through a format designed for safe, efficient storage and distribution."
+    },
+    {
+      "hardware_notes": "Supported hardware and model architectures vary by release; accelerator memory must fit the selected serving configuration.",
+      "id": "vllm",
+      "layer": "serving",
+      "license": "Apache-2.0",
+      "limitations": "It is an inference and serving engine, not a training framework; model and tokenizer compatibility must be checked.",
+      "maturity": "mature",
+      "package": "vllm",
+      "pairings": [
+        "pytorch",
+        "safetensors",
+        "lm-evaluation-harness"
+      ],
+      "repository_url": "https://github.com/vllm-project/vllm",
+      "role": "Serve supported language models with high-throughput inference and an OpenAI-compatible server interface."
+    }
+  ],
+  "kit_version": "0.1.0",
+  "schema_version": 1
+}

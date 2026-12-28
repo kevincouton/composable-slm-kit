@@ -1,0 +1,35 @@
+{
+  "implementations": [
+    {
+      "archetype": "scratch-toy-dialog",
+      "dir": "implementations/scratch-toy-dialog",
+      "id": "scratch-toy-dialog",
+      "status": "planned"
+    },
+    {
+      "archetype": "sft-existing-slm",
+      "dir": "implementations/sft-existing-slm",
+      "id": "sft-existing-slm",
+      "status": "planned"
+    },
+    {
+      "archetype": "domain-lora",
+      "dir": "implementations/domain-lora",
+      "id": "domain-lora",
+      "status": "planned"
+    },
+    {
+      "archetype": "preference-dpo",
+      "dir": "implementations/preference-dpo",
+      "id": "preference-dpo",
+      "status": "planned"
+    },
+    {
+      "archetype": "logit-distillation",
+      "dir": "implementations/logit-distillation",
+      "id": "logit-distillation",
+      "status": "planned"
+    }
+  ],
+  "schema_version": 1
+}
