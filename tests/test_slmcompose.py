@@ -37,7 +37,7 @@ LAYERS = {
 }
 
 
-def run_cli(*args: str, input_text: str = "", env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def run_cli(*args: str, input_text: str = "", env: dict[str, str] | None = None, timeout: int = 20) -> subprocess.CompletedProcess[str]:
     process_env = os.environ.copy()
     if env:
         process_env.update(env)
@@ -48,7 +48,7 @@ def run_cli(*args: str, input_text: str = "", env: dict[str, str] | None = None)
         text=True,
         capture_output=True,
         env=process_env,
-        timeout=20,
+        timeout=timeout,
         check=False,
     )
 
@@ -228,7 +228,8 @@ class CatalogTests(unittest.TestCase):
         for blueprint in blueprints:
             with self.subTest(blueprint=blueprint["id"]):
                 self.assertTrue(required <= blueprint.keys())
-                self.assertEqual(blueprint["implementation_status"], "planned")
+                expected_status = "implemented" if blueprint["id"] == "scratch-toy-dialog" else "planned"
+                self.assertEqual(blueprint["implementation_status"], expected_status)
                 self.assertTrue(blueprint["adopt_instead"])
                 self.assertTrue(blueprint["required_fixtures"])
                 self.assertEqual(
@@ -242,7 +243,7 @@ class CatalogTests(unittest.TestCase):
                         self.assertIn(component_id, components)
                         self.assertEqual(components[component_id]["layer"], layer)
 
-    def test_manifest_matches_every_planned_blueprint(self) -> None:
+    def test_manifest_matches_blueprint_statuses_and_directories(self) -> None:
         entries = self.manifest["implementations"]
         by_archetype = {entry["archetype"]: entry for entry in entries}
         self.assertEqual(len(by_archetype), len(entries))
@@ -250,7 +251,8 @@ class CatalogTests(unittest.TestCase):
         for blueprint in self.blueprints["archetypes"]:
             entry = by_archetype[blueprint["id"]]
             with self.subTest(blueprint=blueprint["id"]):
-                self.assertEqual(entry["status"], "planned")
+                expected_status = "proven" if blueprint["id"] == "scratch-toy-dialog" else "planned"
+                self.assertEqual(entry["status"], expected_status)
                 self.assertEqual(
                     entry["dir"], f"implementations/{blueprint['id']}"
                 )
@@ -298,7 +300,7 @@ class ScaffoldTests(unittest.TestCase):
         )
         self.assertEqual(manifest["project_name"], "my-slm")
         self.assertEqual(manifest["archetype"], "scratch-toy-dialog")
-        self.assertEqual(manifest["implementation_status"], "planned")
+        self.assertEqual(manifest["implementation_status"], "implemented")
         self.assertRegex(manifest["kit_commit"], re.compile(r"^[0-9a-f]{40}$"))
         actual_commit = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
@@ -346,7 +348,7 @@ class ScaffoldTests(unittest.TestCase):
                     self.assertTrue(all(isinstance(row, dict) for row in rows))
 
     def test_generated_entry_point_delegates_to_pinned_planned_smoke(self) -> None:
-        self.assertEqual(self.scaffold().returncode, 0)
+        self.assertEqual(self.scaffold("domain-lora").returncode, 0)
         env = os.environ.copy()
         env["SLMCOMPOSE_KIT_ROOT"] = str(ROOT)
         result = subprocess.run(
@@ -531,11 +533,76 @@ class ScaffoldTests(unittest.TestCase):
         self.assertIn("mismatch", result.stderr.lower())
 
     def test_planned_blueprint_smoke_exits_four_without_training(self) -> None:
-        self.assertEqual(self.scaffold().returncode, 0)
+        self.assertEqual(self.scaffold("domain-lora").returncode, 0)
         result = run_cli("verify", str(self.project), "--smoke")
         self.assertEqual(result.returncode, 4)
         self.assertIn("implementation not available", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+
+class QualityGateTests(unittest.TestCase):
+    def test_quality_gate_accepts_current_repository(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "quality_gate.py")],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "verified")
+
+    def test_implemented_status_requires_directory_smoke_and_quality_record(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (
+                "catalog/components.json",
+                "blueprints/archetypes.json",
+                "implementations/manifest.json",
+            ):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((ROOT / relative).read_bytes())
+            blueprints_path = root / "blueprints/archetypes.json"
+            blueprints = json.loads(blueprints_path.read_text(encoding="utf-8"))
+            scratch = next(item for item in blueprints["archetypes"] if item["id"] == "scratch-toy-dialog")
+            scratch["implementation_status"] = "implemented"
+            blueprints_path.write_text(json.dumps(blueprints), encoding="utf-8")
+            manifest_path = root / "implementations/manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            entry = next(item for item in manifest["implementations"] if item["id"] == "scratch-toy-dialog")
+            entry["status"] = "proven"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            implementation = root / entry["dir"]
+            implementation.mkdir(parents=True)
+            with self.assertRaisesRegex(slmcompose.UserError, "quality"):
+                slmcompose.validate_repository(root)
+            (implementation / "docs").mkdir()
+            (implementation / "docs/PERF.md").write_bytes(b"\xff")
+            with self.assertRaisesRegex(slmcompose.UserError, "quality"):
+                slmcompose.validate_repository(root)
+            (implementation / "docs/PERF.md").write_text("Observed smoke evidence\n", encoding="utf-8")
+            with self.assertRaisesRegex(slmcompose.UserError, "smoke"):
+                slmcompose.validate_repository(root)
+            (implementation / "scripts").mkdir()
+            (implementation / "scripts/smoke.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+            slmcompose.validate_repository(root)
+
+class ImplementedSmokeTests(unittest.TestCase):
+    def test_implemented_blueprint_smoke_dispatches_to_reference_script(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "project"
+            scaffold = run_cli(
+                "scaffold", "--archetype", "scratch-toy-dialog",
+                "--name", "my-slm", "--output", str(project),
+            )
+            self.assertEqual(scaffold.returncode, 0, scaffold.stderr)
+            result = run_cli("verify", str(project), "--smoke", timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["status"], "verified")
+            self.assertEqual(payload["smoke"], "passed")
 
 
 if __name__ == "__main__":

@@ -224,6 +224,21 @@ def validate_repository(root: Path = ROOT) -> None:
         entry = manifest_by_archetype[blueprint_id]
         if entry.get("status") != expected_manifest_status:
             raise UserError(f"Manifest status does not match blueprint {blueprint_id}")
+        expected_dir = f"implementations/{blueprint_id}"
+        if entry.get("dir") != expected_dir or entry.get("id") != blueprint_id:
+            raise UserError(f"Manifest directory or id does not match blueprint {blueprint_id}")
+        if status == "implemented":
+            implementation_dir = root / expected_dir
+            quality_record = implementation_dir / "docs" / "PERF.md"
+            try:
+                quality_text = quality_record.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as error:
+                raise UserError(f"Implemented blueprint {blueprint_id} needs a readable quality record") from error
+            if not quality_text.strip():
+                raise UserError(f"Implemented blueprint {blueprint_id} needs an observed quality record")
+            smoke_script = implementation_dir / "scripts" / "smoke.sh"
+            if not smoke_script.is_file():
+                raise UserError(f"Implemented blueprint {blueprint_id} needs a smoke script")
         required_fixtures = blueprint.get("required_fixtures")
         if (
             not isinstance(required_fixtures, list)
@@ -506,8 +521,32 @@ def cmd_verify(args: argparse.Namespace) -> int:
         if blueprint["implementation_status"] == "planned":
             print(f"implementation not available for planned blueprint {blueprint['id']}", file=sys.stderr)
             return 4
-        print(f"implementation not available: no verified smoke dispatcher for {blueprint['id']}", file=sys.stderr)
-        return 4
+        smoke_script = kit_root / "implementations" / blueprint["id"] / "scripts" / "smoke.sh"
+        env = os.environ.copy()
+        env["PYTHON"] = sys.executable
+        try:
+            result = subprocess.run(
+                ["bash", str(smoke_script)],
+                cwd=smoke_script.parent.parent,
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=120,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise UserError(f"Smoke execution failed for {blueprint['id']}: {error}") from error
+        if result.returncode != 0:
+            detail = result.stderr.strip() or result.stdout.strip()
+            print(f"Smoke failed for {blueprint['id']} with exit {result.returncode}: {detail}", file=sys.stderr)
+            return result.returncode
+        emit({
+            "status": "verified",
+            "archetype": blueprint["id"],
+            "kit_commit": actual_commit,
+            "smoke": "passed",
+        })
+        return 0
     emit({"status": "verified", "archetype": blueprint["id"], "kit_commit": actual_commit})
     return 0
 

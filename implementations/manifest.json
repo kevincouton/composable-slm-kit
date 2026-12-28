@@ -4,7 +4,7 @@
       "archetype": "scratch-toy-dialog",
       "dir": "implementations/scratch-toy-dialog",
       "id": "scratch-toy-dialog",
-      "status": "planned"
+      "status": "proven"
     },
     {
       "archetype": "sft-existing-slm",

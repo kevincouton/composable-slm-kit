@@ -10,7 +10,7 @@
         "A CPU is sufficient for the planned tiny reference smoke run."
       ],
       "id": "scratch-toy-dialog",
-      "implementation_status": "planned",
+      "implementation_status": "implemented",
       "minimum_data_schema": {
         "conversation_record": {
           "conversations": "ordered role/content turns"
