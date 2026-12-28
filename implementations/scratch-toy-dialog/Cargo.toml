@@ -1,0 +1,17 @@
+[package]
+name = "toy-slm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "toy-slm"
+path = "src/main.rs"
+
+[dependencies]
+candle-core = { version = "=0.11.1", default-features = false }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
