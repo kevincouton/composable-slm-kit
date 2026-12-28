@@ -11,3 +11,5 @@ outputs/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+/implementations/scratch-toy-dialog/target/
