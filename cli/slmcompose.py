@@ -224,6 +224,14 @@ def validate_repository(root: Path = ROOT) -> None:
         entry = manifest_by_archetype[blueprint_id]
         if entry.get("status") != expected_manifest_status:
             raise UserError(f"Manifest status does not match blueprint {blueprint_id}")
+        required_fixtures = blueprint.get("required_fixtures")
+        if (
+            not isinstance(required_fixtures, list)
+            or not required_fixtures
+            or not all(isinstance(relative, str) and relative for relative in required_fixtures)
+            or len(required_fixtures) != len(set(required_fixtures))
+        ):
+            raise UserError(f"Blueprint {blueprint_id} needs unique, non-empty required_fixtures")
         required_layers = blueprint.get("required_layers")
         if not isinstance(required_layers, dict) or not required_layers:
             raise UserError(f"Blueprint {blueprint_id} needs required_layers")
@@ -458,7 +466,7 @@ def validate_project_blueprint(
         raise UserError(f"Unknown project archetype: {archetype}")
     if project["implementation_status"] != blueprints[archetype]["implementation_status"]:
         raise UserError("Project implementation_status does not match its blueprint")
-    for relative in FIXTURES[archetype]:
+    for relative in blueprints[archetype]["required_fixtures"]:
         path = project_dir / relative
         if not path.is_file():
             raise UserError(f"Missing required generated fixture: {path}")
@@ -492,8 +500,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
     except KitError as error:
         print(str(error), file=sys.stderr)
         return 3
-    blueprint = validate_project_blueprint(project_dir, project, kit_root)
     validate_repository(kit_root)
+    blueprint = validate_project_blueprint(project_dir, project, kit_root)
     if args.smoke:
         if blueprint["implementation_status"] == "planned":
             print(f"implementation not available for planned blueprint {blueprint['id']}", file=sys.stderr)

@@ -223,12 +223,18 @@ class CatalogTests(unittest.TestCase):
             "when_to_choose", "when_not_to_choose", "required_layers",
             "minimum_data_schema", "prerequisites", "evaluation_requirements",
             "hardware_assumptions", "implementation_status", "adopt_instead",
+            "required_fixtures",
         }
         for blueprint in blueprints:
             with self.subTest(blueprint=blueprint["id"]):
                 self.assertTrue(required <= blueprint.keys())
                 self.assertEqual(blueprint["implementation_status"], "planned")
                 self.assertTrue(blueprint["adopt_instead"])
+                self.assertTrue(blueprint["required_fixtures"])
+                self.assertEqual(
+                    len(blueprint["required_fixtures"]),
+                    len(set(blueprint["required_fixtures"])),
+                )
                 for layer, component_ids in blueprint["required_layers"].items():
                     self.assertIn(layer, LAYERS)
                     self.assertTrue(component_ids)
@@ -399,6 +405,35 @@ class ScaffoldTests(unittest.TestCase):
             target = copied_root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(value), encoding="utf-8")
+        env = os.environ.copy()
+        env["SLMCOMPOSE_KIT_ROOT"] = str(ROOT)
+        result = subprocess.run(
+            [sys.executable, str(copied_cli), "verify", str(self.project)],
+            text=True, capture_output=True, env=env, timeout=20, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "verified")
+
+    def test_verify_ignores_different_invoking_fixtures_and_blueprints(self) -> None:
+        scaffold = self.scaffold()
+        self.assertEqual(scaffold.returncode, 0, scaffold.stderr)
+        copied_root = self.base / "different-fixtures-cli"
+        (copied_root / "cli").mkdir(parents=True)
+        copied_cli = copied_root / "cli" / "slmcompose.py"
+        copied_code = CLI.read_text(encoding="utf-8")
+        fixture_declaration = "FIXTURES = {\n"
+        self.assertIn(fixture_declaration, copied_code)
+        copied_code = copied_code.replace(
+            fixture_declaration,
+            "FIXTURES = {}\nDIFFERENT_FIXTURES = {\n",
+            1,
+        )
+        copied_cli.write_text(copied_code, encoding="utf-8")
+        local_blueprints = copied_root / "blueprints"
+        local_blueprints.mkdir()
+        (local_blueprints / "archetypes.json").write_text(
+            json.dumps({"archetypes": []}), encoding="utf-8"
+        )
         env = os.environ.copy()
         env["SLMCOMPOSE_KIT_ROOT"] = str(ROOT)
         result = subprocess.run(

@@ -24,6 +24,10 @@
         "An original or appropriately licensed toy corpus.",
         "Explicit tokenizer, template, and checkpoint lineage contracts."
       ],
+      "required_fixtures": [
+        "data/pretrain.jsonl",
+        "data/sft.jsonl"
+      ],
       "required_layers": {
         "artifacts": [
           "safetensors"
@@ -73,6 +77,9 @@
       "prerequisites": [
         "An identified pretrained base with compatible tokenizer and chat template.",
         "Rights to use the base model and conversation data."
+      ],
+      "required_fixtures": [
+        "data/sft.jsonl"
       ],
       "required_layers": {
         "artifacts": [
@@ -126,6 +133,9 @@
       "prerequisites": [
         "An identified base checkpoint and architecture supported by the adapter method.",
         "A held-out domain set and reviewed data and base-model terms."
+      ],
+      "required_fixtures": [
+        "data/domain.jsonl"
       ],
       "required_layers": {
         "adaptation": [
@@ -181,6 +191,9 @@
         "A recorded SFT parent checkpoint and compatible tokenizer/template.",
         "Reviewed chosen/rejected pairs; this blueprint is offline DPO, not reinforcement learning."
       ],
+      "required_fixtures": [
+        "data/preferences.jsonl"
+      ],
       "required_layers": {
         "artifacts": [
           "safetensors"
@@ -234,6 +247,9 @@
       "prerequisites": [
         "Teacher and student tokenizers with an explicit compatibility mapping.",
         "Recorded teacher logits aligned to student tokens and permission to use both models."
+      ],
+      "required_fixtures": [
+        "data/distillation.jsonl"
       ],
       "required_layers": {
         "artifacts": [
