@@ -650,3 +650,134 @@ fn sft_requires_compatible_parent_and_resume_rejects_changed_parent() {
     );
     assert!(!output.exists());
 }
+
+#[test]
+fn review_unowned_regular_temp_sentinel_survives_create_new_collision() {
+    let directory = TempDir::new();
+    let config = config(16, 16);
+    let path = directory.join("checkpoint.safetensors");
+    fixture_checkpoint(&path, config, metadata(Stage::Pretrain, config, None)).unwrap();
+    let original = fs::read(&path).unwrap();
+    let temporary = directory.join(".checkpoint.safetensors.tmp");
+    fs::write(&temporary, b"unowned sentinel").unwrap();
+    assert!(fixture_checkpoint(&path, config, metadata(Stage::Pretrain, config, None)).is_err());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read(&temporary).unwrap(), b"unowned sentinel");
+}
+
+#[test]
+fn review_accumulation_averaging_matches_one_known_microbatch() {
+    let directory = TempDir::new();
+    let data = directory.join("repeated.jsonl");
+    fs::write(&data, "{\"text\":\"A\"}\n{\"text\":\"A\"}\n").unwrap();
+    let single = TrainConfig {
+        batch_size: 1,
+        max_steps: 1,
+        gradient_accumulation: 1,
+        grad_clip: 1e6,
+        validation_fraction: 0.0,
+        ..TrainConfig::default()
+    };
+    let single_path = train_pretrain(
+        config(16, 16),
+        single.clone(),
+        &data,
+        directory.join("single"),
+        None,
+    )
+    .unwrap();
+    let averaged_path = train_pretrain(
+        config(16, 16),
+        TrainConfig {
+            gradient_accumulation: 2,
+            ..single
+        },
+        &data,
+        directory.join("averaged"),
+        None,
+    )
+    .unwrap();
+    let single = load_checkpoint(&single_path).unwrap();
+    let averaged = load_checkpoint(&averaged_path).unwrap();
+    assert_model_equal(&single.model_state, &averaged.model_state);
+    assert_eq!(single.optimizer_state, averaged.optimizer_state);
+    let initial = ToyModel::new(config(16, 16), 13).unwrap();
+    let initial: BTreeMap<_, _> = initial
+        .named_parameters()
+        .into_iter()
+        .map(|(name, parameter)| (name, parameter.as_detached_tensor()))
+        .collect();
+    assert_ne!(
+        initial["token_embedding.weight"]
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap(),
+        single.model_state["token_embedding.weight"]
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap()
+    );
+}
+
+#[test]
+fn review_uninterrupted_and_resumed_sft_states_and_parent_lineage_are_exact() {
+    let directory = TempDir::new();
+    let pretrain_data = four_documents(&directory);
+    let sft_data = Path::new("data/sft.jsonl");
+    let model_config = config(72, 16);
+    let parent = train_pretrain(
+        model_config,
+        TrainConfig {
+            max_steps: 1,
+            validation_fraction: 0.0,
+            ..TrainConfig::default()
+        },
+        &pretrain_data,
+        directory.join("parent"),
+        None,
+    )
+    .unwrap();
+    let parent_digest = sha256_file(&parent).unwrap();
+    let train = TrainConfig {
+        seed: 13,
+        batch_size: 2,
+        max_steps: 6,
+        gradient_accumulation: 2,
+        validation_fraction: 0.0,
+        ..TrainConfig::default()
+    };
+    let full_path = train_sft(
+        model_config,
+        train.clone(),
+        sft_data,
+        &parent,
+        directory.join("full-sft"),
+        None,
+    )
+    .unwrap();
+    let full = load_checkpoint(&full_path).unwrap();
+    let partial = directory.join("full-sft/steps/sft-00000003.safetensors");
+    let resumed_path = train_sft(
+        model_config,
+        train,
+        sft_data,
+        &parent,
+        directory.join("resumed-sft"),
+        Some(&partial),
+    )
+    .unwrap();
+    let resumed = load_checkpoint(&resumed_path).unwrap();
+    assert_model_equal(&full.model_state, &resumed.model_state);
+    assert_eq!(full.optimizer_state, resumed.optimizer_state);
+    assert_eq!(full.scheduler_state, resumed.scheduler_state);
+    assert_eq!(full.training_state, resumed.training_state);
+    assert_eq!(resumed.training_state.global_step, 6);
+    assert_eq!(full.metadata.parent_sha256, Some(parent_digest.clone()));
+    assert_eq!(resumed.metadata.parent_sha256, Some(parent_digest));
+    assert_ne!(
+        resumed.metadata.parent_sha256,
+        Some(sha256_file(&partial).unwrap())
+    );
+}

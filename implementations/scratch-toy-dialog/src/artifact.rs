@@ -247,22 +247,6 @@ fn expected_tensors(config: ModelConfig) -> Result<BTreeMap<String, Tensor>> {
         .collect())
 }
 
-fn validate_model_state(config: ModelConfig, state: &BTreeMap<String, Tensor>) -> Result<()> {
-    let expected = expected_tensors(config)?;
-    if state.len() != expected.len() || state.keys().ne(expected.keys()) {
-        return Err(Error::new("checkpoint model tensor keys are invalid"));
-    }
-    for (name, expected) in expected {
-        let actual = &state[&name];
-        if actual.dtype() != DType::F32 || actual.dims() != expected.dims() {
-            return Err(Error::new(format!(
-                "model tensor {name} has an invalid shape or dtype"
-            )));
-        }
-    }
-    Ok(())
-}
-
 fn validate_state(
     config: ModelConfig,
     optimizer: &OptimizerState,
@@ -337,7 +321,6 @@ pub fn save_checkpoint(
         .into_iter()
         .map(|(name, parameter)| (name, parameter.as_detached_tensor()))
         .collect();
-    validate_model_state(*model.config(), &model_state)?;
     let state = FileState {
         metadata: metadata.clone(),
         optimizer_state: optimizer.state.clone(),
@@ -374,20 +357,13 @@ pub fn save_checkpoint(
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     atomic_write_with(
         path,
-        bytes,
         |file| file.write_all(bytes),
         |file| file.sync_all(),
         |from, to| fs::rename(from, to),
     )
 }
 
-fn atomic_write_with<W, S, R>(
-    path: &Path,
-    _bytes: &[u8],
-    write: W,
-    sync: S,
-    rename: R,
-) -> Result<()>
+fn atomic_write_with<W, S, R>(path: &Path, write: W, sync: S, rename: R) -> Result<()>
 where
     W: FnOnce(&mut File) -> std::io::Result<()>,
     S: FnOnce(&File) -> std::io::Result<()>,
@@ -400,11 +376,13 @@ where
         .and_then(|name| name.to_str())
         .ok_or_else(|| Error::new("checkpoint path must name a UTF-8 file"))?;
     let temporary = parent.join(format!(".{name}.tmp"));
+    let mut owned = false;
     let result = (|| -> Result<()> {
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&temporary)?;
+        owned = true;
         write(&mut file)?;
         sync(&file)?;
         drop(file);
@@ -414,7 +392,7 @@ where
         }
         Ok(())
     })();
-    if result.is_err() {
+    if result.is_err() && owned {
         let _ = fs::remove_file(&temporary);
     }
     result
@@ -483,8 +461,6 @@ pub fn load_checkpoint(path: impl AsRef<Path>) -> Result<Checkpoint> {
             );
         }
     }
-    validate_model_state(state.metadata.model_config, &model_state)
-        .map_err(|error| invalid(&error))?;
     validate_state(
         state.metadata.model_config,
         &optimizer_state,
@@ -546,7 +522,6 @@ mod tests {
         for fault in ["write", "sync", "rename"] {
             let result = atomic_write_with(
                 &path,
-                b"new",
                 |file| {
                     if fault == "write" {
                         Err(io::Error::other("injected write"))

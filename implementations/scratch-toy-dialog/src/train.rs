@@ -697,3 +697,151 @@ pub fn train_sft(
         resume_from,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scalar_model(initial: &[f32]) -> ToyModel {
+        let model = ToyModel::new(
+            ModelConfig {
+                vocab_size: 260,
+                hidden_size: 2,
+                num_layers: 1,
+                num_heads: 1,
+                max_seq_len: 4,
+                rope_theta: 10_000.0,
+                rms_norm_eps: 1e-5,
+            },
+            13,
+        )
+        .unwrap();
+        for (_, parameter) in model.named_parameters() {
+            parameter
+                .set(&Tensor::zeros(parameter.shape().clone(), DType::F32, &Device::Cpu).unwrap())
+                .unwrap();
+        }
+        let mut embedding = vec![0.0; model.token_embedding().elem_count()];
+        embedding[..initial.len()].copy_from_slice(initial);
+        model
+            .token_embedding()
+            .set(
+                &Tensor::from_vec(
+                    embedding,
+                    model.token_embedding().shape().clone(),
+                    &Device::Cpu,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        model
+    }
+
+    fn gradients(model: &ToyModel, target: &[f32]) -> BTreeMap<String, Tensor> {
+        model
+            .named_parameters()
+            .into_iter()
+            .map(|(name, parameter)| {
+                let mut values = vec![0.0; parameter.elem_count()];
+                if name == "token_embedding.weight" {
+                    values[..target.len()].copy_from_slice(target);
+                }
+                (
+                    name,
+                    Tensor::from_vec(values, parameter.shape().clone(), &Device::Cpu).unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    fn embedding_value(model: &ToyModel, index: usize) -> f32 {
+        model
+            .token_embedding()
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap()[index]
+    }
+
+    fn assert_close(actual: f32, expected: f64) {
+        assert!(
+            (f64::from(actual) - expected).abs() < 2e-6,
+            "actual={actual}, expected={expected}"
+        );
+    }
+
+    #[test]
+    fn review_global_clipping_has_known_moment_answers() {
+        let model = scalar_model(&[1.0, 1.0]);
+        let mut optimizer = AdamW::new(&model, 0.1).unwrap();
+        let norm = optimizer
+            .step(&model, &gradients(&model, &[3.0, 4.0]), 1.0)
+            .unwrap();
+        assert_eq!(norm, 5.0);
+        let scale = 1.0 / (5.0 + 1e-6);
+        assert_close(
+            optimizer.state.first_moments["token_embedding.weight"][0],
+            0.3 * scale,
+        );
+        assert_close(
+            optimizer.state.first_moments["token_embedding.weight"][1],
+            0.4 * scale,
+        );
+        assert_close(
+            optimizer.state.second_moments["token_embedding.weight"][0],
+            0.009 * scale * scale,
+        );
+        assert_close(
+            optimizer.state.second_moments["token_embedding.weight"][1],
+            0.016 * scale * scale,
+        );
+    }
+
+    #[test]
+    fn review_adamw_known_answers_cover_bias_correction_and_decoupled_decay() {
+        let model = scalar_model(&[1.0]);
+        let mut optimizer = AdamW::new(&model, 0.1).unwrap();
+        optimizer
+            .step(&model, &gradients(&model, &[2.0]), 1000.0)
+            .unwrap();
+        assert_eq!(optimizer.state.step, 1);
+        assert_close(
+            optimizer.state.first_moments["token_embedding.weight"][0],
+            0.2,
+        );
+        assert_close(
+            optimizer.state.second_moments["token_embedding.weight"][0],
+            0.004,
+        );
+        assert_close(embedding_value(&model, 0), 0.8990000005);
+
+        optimizer
+            .step(&model, &gradients(&model, &[-4.0]), 1000.0)
+            .unwrap();
+        assert_eq!(optimizer.state.step, 2);
+        assert_close(
+            optimizer.state.first_moments["token_embedding.weight"][0],
+            -0.22,
+        );
+        assert_close(
+            optimizer.state.second_moments["token_embedding.weight"][0],
+            0.019996,
+        );
+        assert_close(embedding_value(&model, 0), 0.9347113530873296);
+
+        let decay_model = scalar_model(&[1.0]);
+        let mut decay_optimizer = AdamW::new(&decay_model, 0.1).unwrap();
+        decay_optimizer
+            .step(&decay_model, &gradients(&decay_model, &[0.0]), 1000.0)
+            .unwrap();
+        assert_close(embedding_value(&decay_model, 0), 0.999);
+        assert_eq!(
+            decay_optimizer.state.first_moments["token_embedding.weight"][0],
+            0.0
+        );
+        assert_eq!(
+            decay_optimizer.state.second_moments["token_embedding.weight"][0],
+            0.0
+        );
+    }
+}
