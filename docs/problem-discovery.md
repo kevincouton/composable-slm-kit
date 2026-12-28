@@ -45,8 +45,9 @@ distillation. Reasoning-formatted SFT remains SFT, not reinforcement learning.
 - **Operations:** artifact storage, rollback, reproducibility, serving constraints,
   and responsibility for generated outputs.
 
-The `compute` diagnostic input guides the blueprint choice but does not assert a
-performance or hardware guarantee. Consult each blueprint's hardware assumptions.
+The `compute` diagnostic input is captured as a constraint but does not currently
+alter recommendations. It does not assert a performance or hardware guarantee.
+Consult each blueprint's hardware assumptions.
 
 ## 4. What is the smallest valid composition?
 

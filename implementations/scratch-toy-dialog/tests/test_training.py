@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import warnings
 
 with warnings.catch_warnings():
@@ -158,6 +159,38 @@ class PretrainingTests(unittest.TestCase):
 
 
 class SftTests(unittest.TestCase):
+    def test_resume_rejects_changed_parent_before_metrics_or_optimizer_construction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pretrain_data = write_four_documents(directory)
+            config = model_config(72, 16)
+            original_train = TrainConfig(seed=13, max_steps=2, validation_fraction=0.0)
+            parent_a = train_pretrain(
+                config, TrainConfig(seed=13, max_steps=1, validation_fraction=0.0),
+                pretrain_data, root / "parent-a",
+            )
+            original = train_sft(
+                config, original_train, FIXTURE_DIR / "sft.jsonl", parent_a, root / "original-sft",
+            )
+            resume = original.parent / "steps" / "sft-00000001.pt"
+            parent_b = train_pretrain(
+                config, TrainConfig(seed=14, max_steps=1, validation_fraction=0.0),
+                pretrain_data, root / "parent-b",
+            )
+            self.assertNotEqual(sha256_file(parent_a), sha256_file(parent_b))
+            resumed_output = root / "resumed-sft"
+            with mock.patch(
+                "toy_slm.training.torch.optim.AdamW",
+                side_effect=AssertionError("optimizer must not be constructed"),
+            ):
+                with self.assertRaisesRegex(ValueError, "parent lineage"):
+                    train_sft(
+                        config, original_train, FIXTURE_DIR / "sft.jsonl", parent_b,
+                        resumed_output, resume_from=resume,
+                    )
+            self.assertFalse((resumed_output / "metrics.jsonl").exists())
+            self.assertFalse(resumed_output.exists())
+
     def test_sft_requires_compatible_parent_and_emits_linked_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -22,7 +23,10 @@ REQUIRED_REPORT_FIELDS = {
 
 def run_cli(*args, timeout=30):
     env = os.environ.copy()
-    env["PYTHONPATH"] = os.pathsep.join((str(ROOT / "src"), str(ROOT.parent.parent / "tests")))
+    pythonpath = [str(ROOT / "src"), str(ROOT.parent.parent / "tests")]
+    if env.get("PYTHONPATH"):
+        pythonpath.append(env["PYTHONPATH"])
+    env["PYTHONPATH"] = os.pathsep.join(pythonpath)
     env["OMP_NUM_THREADS"] = "2"
     return subprocess.run(
         [sys.executable, "-m", "toy_slm.cli", *map(str, args)],
@@ -36,6 +40,18 @@ def run_cli(*args, timeout=30):
 
 
 class CliContractTests(unittest.TestCase):
+    def test_run_cli_appends_inherited_pythonpath(self):
+        inherited = os.pathsep.join(("/existing/first", "/existing/second"))
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": inherited}):
+            with mock.patch("subprocess.run", return_value=completed) as run:
+                run_cli("generate")
+        environment = run.call_args.kwargs["env"]
+        self.assertEqual(
+            environment["PYTHONPATH"],
+            os.pathsep.join((str(ROOT / "src"), str(ROOT.parent.parent / "tests"), inherited)),
+        )
+
     def test_console_entry_point_targets_argparse_main(self):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(project["project"]["scripts"]["toy-slm"], "toy_slm.cli:main")

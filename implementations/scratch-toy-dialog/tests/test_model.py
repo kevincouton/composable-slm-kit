@@ -99,10 +99,34 @@ class ToySLMTests(unittest.TestCase):
 
 
 class GreedyGenerationTests(unittest.TestCase):
+    def test_overlength_prompt_is_rejected_before_model_call(self):
+        tokenizer = ByteTokenizer()
+        model = FixedTokenModel(token_id=65)
+        with self.assertRaisesRegex(ValueError, "max_seq_len"):
+            greedy_generate(model, tokenizer, "x" * model.config.max_seq_len, max_new_tokens=1)
+        self.assertEqual(model.calls, 0)
+
+    def test_generation_restores_prior_training_mode_after_success(self):
+        tokenizer = ByteTokenizer()
+        for training in (True, False):
+            with self.subTest(training=training):
+                model = FixedTokenModel(token_id=65)
+                model.train(training)
+                greedy_generate(model, tokenizer, "hello", max_new_tokens=1)
+                self.assertIs(model.training, training)
+
+    def test_generation_restores_training_mode_after_overlength_error(self):
+        tokenizer = ByteTokenizer()
+        model = FixedTokenModel(token_id=65)
+        model.train()
+        with self.assertRaisesRegex(ValueError, "max_seq_len"):
+            greedy_generate(model, tokenizer, "x" * model.config.max_seq_len, max_new_tokens=1)
+        self.assertTrue(model.training)
+
     def test_max_new_tokens_excludes_prompt_tokens(self):
         tokenizer = ByteTokenizer()
         model = FixedTokenModel(token_id=65)
-        for prompt in ("", "A", "A substantially longer prompt"):
+        for prompt in ("", "A", "A longer prompt"):
             with self.subTest(prompt=prompt):
                 generated = greedy_generate(model, tokenizer, prompt, max_new_tokens=4)
                 self.assertEqual(generated, [65, 65, 65, 65])

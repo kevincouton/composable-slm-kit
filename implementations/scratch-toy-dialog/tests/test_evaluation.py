@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import torch
 from torch.nn import functional as F
@@ -116,6 +117,17 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(generation["settings"], {"max_new_tokens": 8, "strategy": "greedy"})
             self.assertIsInstance(generation["prompt"], str)
             self.assertTrue(all(type(token) is int for token in generation["token_ids"]))
+
+    def test_cuda_availability_does_not_change_cpu_model_device_or_memory_reporting(self):
+        with (
+            mock.patch("toy_slm.evaluation.torch.cuda.is_available", return_value=True),
+            mock.patch("toy_slm.evaluation.torch.cuda.max_memory_allocated", return_value=999) as cuda_memory,
+        ):
+            report = evaluate(self.checkpoint, self.data, "pretrain", self.root / "cpu-report.json")
+        self.assertEqual(next(ToySLM(self.config).parameters()).device.type, "cpu")
+        self.assertEqual(report["environment"]["device"], "cpu")
+        cuda_memory.assert_not_called()
+        self.assertTrue(report["peak_memory_bytes"] is None or type(report["peak_memory_bytes"]) is int)
 
     def test_repeated_evaluation_generates_identical_token_ids(self):
         first = evaluate(self.checkpoint, self.data, "pretrain", self.root / "first.json")

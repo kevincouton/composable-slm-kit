@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from urllib.parse import urlparse
 
 from cli import slmcompose
@@ -592,6 +594,56 @@ class QualityGateTests(unittest.TestCase):
 
 @unittest.skipIf(importlib.util.find_spec("torch") is None, "reference smoke requires PyTorch")
 class ImplementedSmokeTests(unittest.TestCase):
+    def test_implemented_smoke_nonzero_child_exits_four_with_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "project"
+            scaffold = run_cli(
+                "scaffold", "--archetype", "scratch-toy-dialog",
+                "--name", "my-slm", "--output", str(project),
+            )
+            self.assertEqual(scaffold.returncode, 0, scaffold.stderr)
+            manifest = json.loads((project / "slm-project.json").read_text(encoding="utf-8"))
+            child = subprocess.CompletedProcess(
+                args=["bash", "smoke.sh"], returncode=17,
+                stdout="partial child output\n", stderr="specific child diagnostic\n",
+            )
+            stderr = io.StringIO()
+            with (
+                mock.patch.object(slmcompose, "current_kit_commit", return_value=manifest["kit_commit"]),
+                mock.patch.object(slmcompose.subprocess, "run", return_value=child),
+                mock.patch.object(sys, "stderr", stderr),
+            ):
+                returncode = slmcompose.main(["verify", str(project), "--smoke"])
+            self.assertEqual(returncode, 4)
+            self.assertIn("exit 17", stderr.getvalue())
+            self.assertIn("specific child diagnostic", stderr.getvalue())
+
+    def test_implemented_smoke_launch_and_timeout_errors_exit_four(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "project"
+            scaffold = run_cli(
+                "scaffold", "--archetype", "scratch-toy-dialog",
+                "--name", "my-slm", "--output", str(project),
+            )
+            self.assertEqual(scaffold.returncode, 0, scaffold.stderr)
+            manifest = json.loads((project / "slm-project.json").read_text(encoding="utf-8"))
+            errors = (
+                OSError("injected launch denial"),
+                subprocess.TimeoutExpired(["bash", "smoke.sh"], timeout=120),
+            )
+            for error in errors:
+                with self.subTest(error=type(error).__name__):
+                    stderr = io.StringIO()
+                    with (
+                        mock.patch.object(slmcompose, "current_kit_commit", return_value=manifest["kit_commit"]),
+                        mock.patch.object(slmcompose.subprocess, "run", side_effect=error),
+                        mock.patch.object(sys, "stderr", stderr),
+                    ):
+                        returncode = slmcompose.main(["verify", str(project), "--smoke"])
+                    self.assertEqual(returncode, 4)
+                    self.assertIn("Smoke execution failed", stderr.getvalue())
+                    self.assertIn(str(error), stderr.getvalue())
+
     def test_implemented_blueprint_smoke_dispatches_to_reference_script(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory) / "project"

@@ -149,15 +149,23 @@ def greedy_generate(
     max_new_tokens: int,
 ) -> list[int]:
     """Generate only new token IDs, stopping after EOS when it is selected."""
+    was_training = model.training
     model.eval()
-    context = tokenizer.encode(prompt, add_bos=True)
-    generated: list[int] = []
-    for _ in range(max_new_tokens):
-        input_ids = torch.tensor([context], dtype=torch.long)
-        logits = model(input_ids)
-        next_token = int(logits[0, -1].argmax().item())
-        generated.append(next_token)
-        context.append(next_token)
-        if next_token == tokenizer.special_tokens.eos_id:
-            break
-    return generated
+    try:
+        context = tokenizer.encode(prompt, add_bos=True)
+        generated: list[int] = []
+        for _ in range(max_new_tokens):
+            if len(context) > model.config.max_seq_len:
+                raise ValueError(
+                    f"sequence length {len(context)} exceeds model max_seq_len {model.config.max_seq_len}"
+                )
+            input_ids = torch.tensor([context], dtype=torch.long)
+            logits = model(input_ids)
+            next_token = int(logits[0, -1].argmax().item())
+            generated.append(next_token)
+            context.append(next_token)
+            if next_token == tokenizer.special_tokens.eos_id:
+                break
+        return generated
+    finally:
+        model.train(was_training)

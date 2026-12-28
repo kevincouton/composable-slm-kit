@@ -42,9 +42,9 @@ def _safe_perplexity(loss: float) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def _peak_memory_bytes() -> int | None:
-    if torch.cuda.is_available():
-        return int(torch.cuda.max_memory_allocated())
+def _peak_memory_bytes(device: torch.device) -> int | None:
+    if device.type == "cuda":
+        return int(torch.cuda.max_memory_allocated(device=device))
     try:
         import resource
 
@@ -54,13 +54,13 @@ def _peak_memory_bytes() -> int | None:
         return None
 
 
-def _environment() -> dict:
+def _environment(device: torch.device) -> dict:
     return {
         "python": platform.python_version(),
         "torch": torch.__version__,
         "platform": platform.platform(),
         "machine": platform.machine(),
-        "device": "cuda" if torch.cuda.is_available() else "cpu",
+        "device": str(device),
     }
 
 
@@ -113,6 +113,7 @@ def evaluate(
     model = ToySLM(config)
     model.load_state_dict(loaded["model_state"], strict=True)
     model.eval()
+    device = next(model.parameters()).device
 
     train_config = loaded["training_state"].get("train_config")
     if not isinstance(train_config, dict):
@@ -184,8 +185,8 @@ def evaluate(
         },
         "generations": generations,
         "elapsed_seconds": float(time.perf_counter() - started),
-        "environment": _environment(),
-        "peak_memory_bytes": _peak_memory_bytes(),
+        "environment": _environment(device),
+        "peak_memory_bytes": _peak_memory_bytes(device),
     }
     _write_json(output, report)
     return report

@@ -535,11 +535,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
-            raise UserError(f"Smoke execution failed for {blueprint['id']}: {error}") from error
+            print(f"Smoke execution failed for {blueprint['id']}: {error}", file=sys.stderr)
+            return 4
         if result.returncode != 0:
             detail = result.stderr.strip() or result.stdout.strip()
             print(f"Smoke failed for {blueprint['id']} with exit {result.returncode}: {detail}", file=sys.stderr)
-            return result.returncode
+            return 4
         emit({
             "status": "verified",
             "archetype": blueprint["id"],

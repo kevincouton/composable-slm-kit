@@ -89,6 +89,13 @@ class ReleaseDocumentationTests(unittest.TestCase):
         }
         for relative in ("README.md", "implementations/README.md"):
             text = read(relative)
+            rows = re.findall(
+                r"^\|\s*`([^`]+)`\s*\|\s*([^|\s]+)\s*\|\s*([^|\s]+)\s*\|\s*$",
+                text,
+                flags=re.MULTILINE,
+            )
+            self.assertEqual({row[0] for row in rows}, set(blueprints))
+            self.assertEqual(len(rows), len(blueprints))
             for archetype, blueprint in blueprints.items():
                 with self.subTest(document=relative, archetype=archetype):
                     row = re.findall(
@@ -100,6 +107,13 @@ class ReleaseDocumentationTests(unittest.TestCase):
                         row,
                         [(blueprint["implementation_status"], manifest[archetype]["status"])],
                     )
+
+    def test_compute_is_documented_as_a_constraint_not_a_recommendation_rule(self) -> None:
+        document = read("docs/problem-discovery.md")
+        normalized = " ".join(document.split())
+        self.assertIn("captured as a constraint", normalized)
+        self.assertIn("does not currently alter recommendations", normalized)
+        self.assertNotIn("guides the blueprint choice", normalized)
 
     def test_notice_records_conceptual_inspiration_and_exact_source_pin(self) -> None:
         notice = read("NOTICE")
@@ -183,9 +197,11 @@ class ContinuousIntegrationTests(unittest.TestCase):
 import socket
 import sitecustomize
 assert sitecustomize.SOCKETS_DISABLED is True
+assert socket.SocketType is sitecustomize.NetworkBlockedSocket
 operations = (
     lambda: socket.create_connection(("192.0.2.1", 9), timeout=0.01),
     lambda: socket.socket().connect(("192.0.2.1", 9)),
+    lambda: socket.SocketType().connect(("192.0.2.1", 9)),
     lambda: socket.getaddrinfo("example.invalid", 443),
 )
 for operation in operations:

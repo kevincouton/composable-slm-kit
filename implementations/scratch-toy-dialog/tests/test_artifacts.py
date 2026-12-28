@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import warnings
 
 with warnings.catch_warnings():
@@ -162,6 +163,26 @@ class CheckpointTests(unittest.TestCase):
                 self.save(path, make_metadata(stage="sft"))
             self.assertEqual(path.read_bytes(), original_bytes)
             load_checkpoint(path)
+
+    def test_injected_io_failures_preserve_old_bytes_and_clean_temporary_files(self):
+        failure_targets = (
+            "toy_slm.artifacts.torch.save",
+            "toy_slm.artifacts.os.fsync",
+            "toy_slm.artifacts.os.replace",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "checkpoint.pt"
+            self.save(path)
+            original_bytes = path.read_bytes()
+            for target in failure_targets:
+                with self.subTest(target=target):
+                    with mock.patch(target, side_effect=OSError("injected I/O failure")):
+                        with self.assertRaisesRegex(OSError, "injected I/O failure"):
+                            self.save(path)
+                    self.assertEqual(path.read_bytes(), original_bytes)
+                    self.assertEqual(list(root.iterdir()), [path])
+                    load_checkpoint(path)
 
     def test_corrupt_checkpoint_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -20,6 +20,7 @@ class NetworkBlockedSocket(socket.socket):
 
 
 socket.socket = NetworkBlockedSocket
+socket.SocketType = NetworkBlockedSocket
 socket.create_connection = _deny_network
 socket.create_server = _deny_network
 socket.getaddrinfo = _deny_network
