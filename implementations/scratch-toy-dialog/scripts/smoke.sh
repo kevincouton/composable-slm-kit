@@ -76,15 +76,24 @@ required_report = {
 }
 pretrained = output / "pretrain/pretrain.pt"
 tuned = output / "sft/sft.pt"
+pretrained_sha256 = sha256_file(pretrained)
+validated_step_checkpoints = []
 for checkpoint, stage in ((pretrained, "pretrain"), (tuned, "sft")):
     loaded = load_checkpoint(checkpoint)
     assert loaded["metadata"]["stage"] == stage
     assert loaded["training_state"]["global_step"] == 2
-    assert (checkpoint.parent / "steps" / f"{stage}-00000002.pt").is_file()
+    for step in (1, 2):
+        step_checkpoint = checkpoint.parent / "steps" / f"{stage}-{step:08d}.pt"
+        step_loaded = load_checkpoint(step_checkpoint)
+        assert step_loaded["metadata"]["stage"] == stage
+        assert step_loaded["training_state"]["global_step"] == step
+        expected_parent = None if stage == "pretrain" else pretrained_sha256
+        assert step_loaded["metadata"]["parent_sha256"] == expected_parent
+        validated_step_checkpoints.append(f"{stage}:{step}")
     metrics = [json.loads(line) for line in (checkpoint.parent / "metrics.jsonl").read_text().splitlines()]
     assert len(metrics) == 2
     assert all(math.isfinite(record["loss"]) for record in metrics)
-assert load_checkpoint(tuned)["metadata"]["parent_sha256"] == sha256_file(pretrained)
+assert load_checkpoint(tuned)["metadata"]["parent_sha256"] == pretrained_sha256
 
 report = json.loads((output / "evaluation.json").read_text())
 assert set(report) == required_report
@@ -121,6 +130,7 @@ print(json.dumps({
     "output_dir": str(output),
     "pretrain_steps": 2,
     "sft_steps": 2,
+    "validated_step_checkpoints": validated_step_checkpoints,
     "held_out_documents": report["metrics"]["document_count"],
     "held_out_tokens": report["metrics"]["token_count"],
     "held_out_loss": report["metrics"]["loss"],

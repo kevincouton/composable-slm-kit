@@ -87,7 +87,11 @@ class EndToEndTests(unittest.TestCase):
                 loaded = load_checkpoint(stage_path)
                 self.assertEqual(loaded["training_state"]["global_step"], 2)
                 stage = loaded["metadata"]["stage"]
-                self.assertTrue((stage_path.parent / "steps" / f"{stage}-00000002.pt").is_file())
+                for step in (1, 2):
+                    step_path = stage_path.parent / "steps" / f"{stage}-{step:08d}.pt"
+                    step_loaded = load_checkpoint(step_path)
+                    self.assertEqual(step_loaded["metadata"]["stage"], stage)
+                    self.assertEqual(step_loaded["training_state"]["global_step"], step)
                 metrics = [json.loads(line) for line in (stage_path.parent / "metrics.jsonl").read_text(encoding="utf-8").splitlines()]
                 self.assertEqual(len(metrics), 2)
 
@@ -141,6 +145,10 @@ class SmokeScriptTests(unittest.TestCase):
         self.assertEqual(summary["network"], "disabled")
         self.assertEqual(summary["pretrain_steps"], 2)
         self.assertEqual(summary["sft_steps"], 2)
+        self.assertEqual(
+            summary["validated_step_checkpoints"],
+            ["pretrain:1", "pretrain:2", "sft:1", "sft:2"],
+        )
         self.assertGreater(summary["held_out_documents"], 0)
         self.assertGreater(summary["held_out_tokens"], 0)
         self.assertFalse(Path(summary["output_dir"]).exists())
