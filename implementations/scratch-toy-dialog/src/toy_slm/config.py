@@ -16,7 +16,10 @@ class ModelConfig:
 
     def validate(self) -> None:
         for name in ("vocab_size", "hidden_size", "num_layers", "num_heads", "max_seq_len"):
-            if getattr(self, name) <= 0:
+            value = getattr(self, name)
+            if type(value) is not int:
+                raise ValueError(f"{name} must be an integer")
+            if value <= 0:
                 raise ValueError(f"{name} must be positive")
         if self.hidden_size % self.num_heads != 0:
             raise ValueError("hidden_size must be divisible by num_heads")
@@ -37,6 +40,9 @@ class TrainConfig:
     validation_fraction: float = 0.25
 
     def validate(self) -> None:
+        for name in ("seed", "batch_size", "max_steps", "gradient_accumulation"):
+            if type(getattr(self, name)) is not int:
+                raise ValueError(f"{name} must be an integer")
         for name in ("batch_size", "max_steps", "gradient_accumulation"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")

@@ -12,6 +12,10 @@ from toy_slm.template import ChatTemplate, validate_conversation
 from toy_slm.tokenizer import ByteTokenizer
 
 
+def _reject_json_constant(constant: str) -> None:
+    raise ValueError(f"invalid JSON numeric constant: {constant}")
+
+
 def read_jsonl(path: Path, kind: Literal["pretrain", "sft"]) -> list[dict]:
     path = Path(path)
     if kind not in ("pretrain", "sft"):
@@ -22,7 +26,7 @@ def read_jsonl(path: Path, kind: Literal["pretrain", "sft"]) -> list[dict]:
             if not line.strip():
                 raise ValueError(f"{path}:{line_number}: blank JSONL line")
             try:
-                row = json.loads(line)
+                row = json.loads(line, parse_constant=_reject_json_constant)
                 if not isinstance(row, dict):
                     raise ValueError("record must be a JSON object")
                 if kind == "pretrain":

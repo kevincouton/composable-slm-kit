@@ -10,16 +10,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from toy_slm.tokenizer import ByteTokenizer, SpecialTokens
 
 
+# A deterministic corpus covering every byte that well-formed UTF-8 can emit.
+# UTF-8 cannot emit C0, C1, or F5-FF; those are covered by the all-ID decode test.
+UTF8_COVERAGE_CORPUS = (
+    "".join(chr(codepoint) for codepoint in range(0x800) if not 0xD800 <= codepoint <= 0xDFFF)
+    + "".join(chr(0x800 + ((lead - 0xE0) << 12) - (0x800 if lead == 0xED else 0)) for lead in range(0xE0, 0xF0))
+    + "".join(chr(max(0x10000, (lead - 0xF0) << 18)) for lead in range(0xF0, 0xF5))
+)
+UTF8_BYTE_VALUES = set(range(256)) - {0xC0, 0xC1} - set(range(0xF5, 0x100))
+
+
 class ByteTokenizerTests(unittest.TestCase):
     def setUp(self):
         self.tokenizer = ByteTokenizer()
 
-    def test_all_256_byte_values_use_their_numeric_token_ids(self):
-        for value in range(256):
-            with self.subTest(value=value):
-                char = chr(value)
-                self.assertEqual(self.tokenizer.encode(char), list(char.encode("utf-8")))
-        self.assertEqual(self.tokenizer.encode("ABC"), [65, 66, 67])
+    def test_fixed_unicode_corpus_encoding_and_byte_coverage(self):
+        expected = list(UTF8_COVERAGE_CORPUS.encode("utf-8"))
+        encoded = self.tokenizer.encode(UTF8_COVERAGE_CORPUS)
+        self.assertEqual(encoded, expected)
+        self.assertEqual(set(encoded), UTF8_BYTE_VALUES)
+        self.assertEqual(len(UTF8_BYTE_VALUES), 243)
+
+    def test_all_256_byte_ids_match_utf8_replacement_decoding(self):
+        ids = list(range(256))
+        expected = bytes(ids).decode("utf-8", errors="replace")
+        self.assertEqual(self.tokenizer.decode(ids), expected)
 
     def test_unicode_round_trip(self):
         text = "Hello, 世界! 👋🏽\n café Ελληνικά"

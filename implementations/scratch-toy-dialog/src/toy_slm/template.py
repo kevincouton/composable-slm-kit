@@ -15,6 +15,8 @@ def validate_conversation(conversations: list[dict]) -> None:
             raise ValueError(f"turn {index} must be an object")
         role = turn.get("role")
         content = turn.get("content")
+        if not isinstance(role, str):
+            raise ValueError(f"role at turn {index} must be a string")
         if role not in _ALLOWED_ROLES:
             raise ValueError(f"unknown role at turn {index}: {role!r}")
         if not isinstance(content, str) or not content.strip():

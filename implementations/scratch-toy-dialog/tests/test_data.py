@@ -44,6 +44,30 @@ class JsonlReaderTests(unittest.TestCase):
             self.assertIn(":2", message)
             self.assertNotIn("valid", message)
 
+    def test_array_and_object_roles_raise_value_error_with_context(self):
+        for role in ([], {}):
+            with self.subTest(role=role):
+                with tempfile.TemporaryDirectory() as directory:
+                    record = {"conversations": [{"role": "user", "content": "Q"}, {"role": role, "content": "A"}]}
+                    path = self.write(directory, json.dumps(record) + "\n")
+                    with self.assertRaises(ValueError) as caught:
+                        read_jsonl(path, "sft")
+                    message = str(caught.exception)
+                    self.assertIn(str(path), message)
+                    self.assertIn(":1", message)
+
+    def test_nonstandard_numeric_constants_are_rejected_with_golden_context(self):
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                with tempfile.TemporaryDirectory() as directory:
+                    path = self.write(directory, '{"text":"valid"}\n{"text":' + constant + '}\n')
+                    with self.assertRaises(ValueError) as caught:
+                        read_jsonl(path, "pretrain")
+                    message = str(caught.exception)
+                    self.assertIn(str(path), message)
+                    self.assertIn(":2", message)
+                    self.assertIn(constant, message)
+
     def test_invalid_records_include_file_and_line_context(self):
         invalid_records = [
             ("pretrain", {"text": ""}),

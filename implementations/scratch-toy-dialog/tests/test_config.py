@@ -38,6 +38,24 @@ class ModelConfigTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     config.validate()
 
+    def test_rejects_float_and_bool_integer_fields(self):
+        invalid_configs = [
+            ModelConfig(vocab_size=260.0),
+            ModelConfig(vocab_size=True),
+            ModelConfig(vocab_size=260, hidden_size=32.0),
+            ModelConfig(vocab_size=260, hidden_size=True, num_heads=1),
+            ModelConfig(vocab_size=260, num_layers=2.0),
+            ModelConfig(vocab_size=260, num_layers=True),
+            ModelConfig(vocab_size=260, num_heads=2.0),
+            ModelConfig(vocab_size=260, num_heads=True),
+            ModelConfig(vocab_size=260, max_seq_len=64.0),
+            ModelConfig(vocab_size=260, max_seq_len=True),
+        ]
+        for config in invalid_configs:
+            with self.subTest(config=config):
+                with self.assertRaisesRegex(ValueError, "integer"):
+                    config.validate()
+
 
 class TrainConfigTests(unittest.TestCase):
     def test_defaults_and_validation(self):
@@ -64,6 +82,22 @@ class TrainConfigTests(unittest.TestCase):
         for config in invalid_configs:
             with self.subTest(config=config):
                 with self.assertRaises(ValueError):
+                    config.validate()
+
+    def test_rejects_float_and_bool_integer_fields(self):
+        invalid_configs = [
+            TrainConfig(seed=13.0),
+            TrainConfig(seed=True),
+            TrainConfig(batch_size=2.0),
+            TrainConfig(batch_size=True),
+            TrainConfig(max_steps=30.0),
+            TrainConfig(max_steps=True),
+            TrainConfig(gradient_accumulation=1.0),
+            TrainConfig(gradient_accumulation=True),
+        ]
+        for config in invalid_configs:
+            with self.subTest(config=config):
+                with self.assertRaisesRegex(ValueError, "integer"):
                     config.validate()
 
 
