@@ -442,6 +442,60 @@ class StaticPageTests(unittest.TestCase):
         self.assertIsNotNone(location)
         self.assertEqual(location.text, "https://kevincouton.github.io/composable-slm-kit/")
 
+    def test_noscript_removes_false_loading_state(self) -> None:
+        loading = self.attributes("p", "loading-status")
+        self.assertIn("requires-js", loading.get("class", "").split())
+        noscript = re.search(r"<noscript>(.*?)</noscript>", self.html, flags=re.DOTALL)
+        self.assertIsNotNone(noscript)
+        self.assertIn(".requires-js { display: none !important; }", noscript.group(1))
+
+    def test_retry_focus_moves_through_loading_success_and_failure_states(self) -> None:
+        self.assertEqual(self.attributes("p", "loading-status").get("tabindex"), "-1")
+        self.assertEqual(self.attributes("p", "result-count").get("tabindex"), "-1")
+        self.assertIn("async function loadData(event)", self.script)
+        self.assertIn('const retryInitiated = event?.type === "click";', self.script)
+        loading_visible = self.script.index("loadingStatus.hidden = false")
+        loading_focus = self.script.index("loadingStatus.focus()")
+        error_hidden = self.script.index("loadError.hidden = true")
+        self.assertLess(loading_visible, loading_focus)
+        self.assertLess(loading_focus, error_hidden)
+        success_focus = self.script.index('byId("result-count").focus()')
+        self.assertLess(success_focus, self.script.index("} finally {"))
+        error_visible = self.script.index("loadError.hidden = false")
+        retry_focus = self.script.index("retry.focus()")
+        self.assertLess(error_visible, retry_focus)
+        self.assertIn("loadData();", self.script)
+
+    def test_all_static_perf_links_use_the_observed_commit(self) -> None:
+        evidence_links = [
+            attrs.get("href", "") for tag, attrs in self.parser.tags
+            if tag == "a" and attrs.get("href", "").endswith("/PERF.md")
+        ]
+        self.assertGreaterEqual(len(evidence_links), 4)
+        self.assertEqual(len(set(evidence_links)), 1)
+        for link in evidence_links:
+            self.assertIn(f"/blob/{COMMIT}/", link)
+            self.assertNotIn("/blob/main/", link)
+
+    def test_evidence_table_region_is_keyboard_focusable_and_labeled(self) -> None:
+        region = self.attributes("div", "evidence-table")
+        self.assertEqual(region.get("tabindex"), "0")
+        self.assertEqual(region.get("role"), "region")
+        self.assertIn("smoke", region.get("aria-label", "").lower())
+        self.assertIn(":focus-visible", self.html)
+
+    def test_status_badges_shrink_and_wrap_on_narrow_screens(self) -> None:
+        badge = re.search(r"\.status-badge\s*\{([^}]*)\}", self.html)
+        heading = re.search(r"\.card-top h3\s*\{([^}]*)\}", self.html)
+        self.assertIsNotNone(badge)
+        self.assertIsNotNone(heading)
+        self.assertIn("flex: 0 1 auto", badge.group(1))
+        self.assertIn("min-width: 0", badge.group(1))
+        self.assertIn("max-width: 100%", badge.group(1))
+        self.assertIn("overflow-wrap: anywhere", badge.group(1))
+        self.assertIn("min-width: 0", heading.group(1))
+        self.assertIn("overflow-wrap: anywhere", heading.group(1))
+
     def test_inline_javascript_syntax_with_installed_node(self) -> None:
         node = shutil.which("node")
         if node is None:

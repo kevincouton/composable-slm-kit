@@ -131,9 +131,12 @@
       background: var(--paper);
     }
     .card-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-    .card-top h3 { max-width: 20rem; font-family: var(--serif); font-size: 1.65rem; font-weight: 400; }
+    .card-top h3 { flex: 1 1 10rem; min-width: 0; max-width: 20rem; overflow-wrap: anywhere; font-family: var(--serif); font-size: 1.65rem; font-weight: 400; }
     .status-badge {
-      flex: 0 0 auto;
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
       padding: 0.25rem 0.5rem;
       border: 1px solid var(--line);
       color: var(--muted);
@@ -293,14 +296,14 @@
         <li><a href="./data.json">Download the joined catalog data</a></li>
         <li><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/blueprints/archetypes.json">Read the six blueprint definitions</a></li>
         <li><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/catalog/components.json">Read the component catalog</a></li>
-        <li><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Read the observed native evidence</a></li>
+        <li><a href="https://github.com/kevincouton/composable-slm-kit/blob/8c1b613449531d912c27053d2cb0d81f78bc9ad5/implementations/scratch-toy-dialog/docs/PERF.md">Read the observed native evidence</a></li>
       </ul>
     </div>
     <style>.requires-js { display: none !important; }</style>
   </noscript>
 
   <div class="shell">
-    <p class="loading-status" id="loading-status" role="status" aria-live="polite" aria-label="Loading catalog data">Loading catalog data…</p>
+    <p class="loading-status requires-js" id="loading-status" role="status" aria-live="polite" aria-label="Loading catalog data" tabindex="-1">Loading catalog data…</p>
     <div class="load-error" id="load-error" role="alert" hidden>
       <p><strong>Could not load catalog data.</strong> <span id="error-detail">Check the connection or read the source files directly.</span></p>
       <button class="button" id="retry-load" type="button">Retry loading data</button>
@@ -342,7 +345,7 @@
             <button class="button reset-button" id="reset-filters" type="button" hidden>Reset filters</button>
           </div>
           <div class="result-line">
-            <p id="result-count" role="status" aria-live="polite" aria-atomic="true">Waiting for catalog data…</p>
+            <p id="result-count" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">Waiting for catalog data…</p>
             <span class="eyebrow">Observed limitations included</span>
           </div>
           <p class="empty-state" id="empty-state" role="status" hidden>No components match these filters. Reset them or try a broader search.</p>
@@ -363,21 +366,21 @@
             <h3>Repository tests</h3>
             <p class="count">52</p>
             <p>Repository tests passed at the benchmark source commit, including explicit network-isolation and forged-marker cases.</p>
-            <a class="evidence-source" id="repository-test-source" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Read the exact test record</a>
+            <a class="evidence-source" id="repository-test-source" href="https://github.com/kevincouton/composable-slm-kit/blob/8c1b613449531d912c27053d2cb0d81f78bc9ad5/implementations/scratch-toy-dialog/docs/PERF.md">Read the exact test record</a>
           </article>
           <article class="evidence-item">
             <h3>Native reference tests</h3>
             <p class="count">46</p>
             <p>Rust tests passed with locked, offline dependencies; workflow tests include exact resume and cached-generation parity.</p>
-            <a class="evidence-source" id="native-test-source" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Read the exact reference record</a>
+            <a class="evidence-source" id="native-test-source" href="https://github.com/kevincouton/composable-slm-kit/blob/8c1b613449531d912c27053d2cb0d81f78bc9ad5/implementations/scratch-toy-dialog/docs/PERF.md">Read the exact reference record</a>
           </article>
           <article class="evidence-item">
             <h3>Smoke timings</h3>
             <p>One warmup followed by ten measured runs on the recorded host. These are host-specific mechanics measurements, not quality benchmarks.</p>
-            <a class="evidence-source" id="smoke-source" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/docs/PERF.md">Open the source at its recorded commit</a>
+            <a class="evidence-source" id="smoke-source" href="https://github.com/kevincouton/composable-slm-kit/blob/8c1b613449531d912c27053d2cb0d81f78bc9ad5/implementations/scratch-toy-dialog/docs/PERF.md">Open the source at its recorded commit</a>
           </article>
         </div>
-        <div class="requires-js table-wrap" id="evidence-table" aria-busy="true"></div>
+        <div class="requires-js table-wrap" id="evidence-table" role="region" aria-label="Observed native smoke timing table" tabindex="0" aria-busy="true"></div>
         <p class="planned-evidence">No observed evidence for planned blueprints. The representation-learning path is decision-only, non-generative, and has no runtime or performance result.</p>
       </div>
     </section>
@@ -628,13 +631,15 @@
       }
     }
 
-    async function loadData() {
+    async function loadData(event) {
+      const retryInitiated = event?.type === "click";
       const loadingStatus = byId("loading-status");
       const loadError = byId("load-error");
       const retry = byId("retry-load");
-      loadError.hidden = true;
       loadingStatus.hidden = false;
       loadingStatus.textContent = "Loading catalog data…";
+      if (retryInitiated) loadingStatus.focus();
+      loadError.hidden = true;
       retry.disabled = true;
       setFiltersDisabled(true);
       byId("blueprint-list").setAttribute("aria-busy", "true");
@@ -657,6 +662,7 @@
         applyFilters();
         renderEvidence(data.blueprints);
         setFiltersDisabled(false);
+        if (retryInitiated) byId("result-count").focus();
       } catch (error) {
         siteData = null;
         byId("blueprint-list").replaceChildren();
@@ -666,6 +672,10 @@
         byId("empty-state").hidden = true;
         byId("error-detail").textContent = `${error.message} Check the connection or open the source data directly.`;
         loadError.hidden = false;
+        if (retryInitiated) {
+          retry.disabled = false;
+          retry.focus();
+        }
       } finally {
         loadingStatus.hidden = true;
         retry.disabled = false;
