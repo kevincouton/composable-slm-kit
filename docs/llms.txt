@@ -1,0 +1,27 @@
+# composable-slm-kit
+
+> Decide which small language model to build, compose the minimal open-source stack, and start from a verified end-to-end reference pipeline.
+
+Only `scratch-toy-dialog` is implemented/proven (CPU PyTorch reference on bundled CC0 toy fixtures). `sft-existing-slm`, `domain-lora`, `preference-dpo`, and `logit-distillation` are planned decision blueprints; `verify --smoke` on a planned blueprint exits 4 (`implementation not available`). Toy metrics are mechanics evidence, not model quality.
+
+## Project pages
+
+- [Project overview](https://kevincouton.github.io/composable-slm-kit/): decision map, blueprint cards, 9-layer component catalog, reference pipeline, and measured smoke evidence.
+- [Decision guide](https://kevincouton.github.io/composable-slm-kit/problem-discovery.html): When to adopt instead of train, which stage fits, and binding constraints.
+- [Composable seams & contracts](https://kevincouton.github.io/composable-slm-kit/composable-seams.html): Layer boundary questions, JSONL schemas, tokenizer fingerprints, and lineage.
+- [Evaluation & reproducibility](https://kevincouton.github.io/composable-slm-kit/evaluation-and-reproducibility.html): Token-weighted loss, offline socket guards, and what smoke runs actually prove.
+- [Reference setup & CLI](https://kevincouton.github.io/composable-slm-kit/reference.html): Install pinned CPU dependencies and run pretrain, SFT, evaluate, and generate.
+- [Observed smoke evidence](https://kevincouton.github.io/composable-slm-kit/evidence.html): Recorded environment, exact commands, runtimes, and toy-fixture metrics.
+
+## Repository
+
+- [GitHub repository](https://github.com/kevincouton/composable-slm-kit): Python 3.12+ stdlib CLI `cli/slmcompose.py` (diagnose, catalog, blueprint, scaffold, verify).
+- [License](https://github.com/kevincouton/composable-slm-kit/blob/main/LICENSE): MIT for original code and docs; CC0 for bundled original fixture texts.
+
+## Blueprint status
+
+- `scratch-toy-dialog`: blueprint `implemented`, manifest `proven`. Adopt instead: Adopt an existing SLM when the goal is assistant utility rather than learning training mechanics.
+- `sft-existing-slm`: blueprint `planned`, manifest `planned`. Adopt instead: Adopt an instruction-tuned SLM if it already meets held-out task and safety requirements.
+- `domain-lora`: blueprint `planned`, manifest `planned`. Adopt instead: Prefer retrieval or an existing domain model when either meets the measured requirement without adaptation.
+- `preference-dpo`: blueprint `planned`, manifest `planned`. Adopt instead: Keep the SFT model or adopt an existing aligned model when preference data or measured benefit is absent.
+- `logit-distillation`: blueprint `planned`, manifest `planned`. Adopt instead: Use the teacher or an existing small model when compatible logits are unavailable or distillation shows no measured benefit.

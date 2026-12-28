@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kevincouton.github.io/composable-slm-kit/sitemap.xml

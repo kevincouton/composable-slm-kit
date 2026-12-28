@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>composable-slm-kit — decide, compose, and verify a small language model</title>
+<meta name="description" content="Decide whether to train a small language model, compose a minimal open-source stack, and scaffold from a verified CPU reference. Decision CLI, 5 blueprints (1 proven, 4 planned), and honest toy-fixture evidence.">
+<link rel="canonical" href="https://kevincouton.github.io/composable-slm-kit/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1117'/%3E%3Cpath d='M14 44V20h8v16h14v8z' fill='%23d29922'/%3E%3Crect x='40' y='20' width='10' height='24' rx='2' fill='%2358a6ff'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="composable-slm-kit">
+<meta property="og:title" content="composable-slm-kit — decide, compose, and verify a small language model">
+<meta property="og:description" content="Decide whether to train a small language model, compose a minimal open-source stack, and scaffold from a verified CPU reference. Decision CLI, 5 blueprints (1 proven, 4 planned), and honest toy-fixture evidence.">
+<meta property="og:url" content="https://kevincouton.github.io/composable-slm-kit/">
+<meta property="og:image" content="https://opengraph.githubassets.com/1/kevincouton/composable-slm-kit">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "composable-slm-kit",
+  "description": "Decide which small language model to build, compose the minimal open-source stack, and start from a verified end-to-end reference pipeline.",
+  "codeRepository": "https://github.com/kevincouton/composable-slm-kit",
+  "url": "https://kevincouton.github.io/composable-slm-kit/",
+  "license": "https://opensource.org/licenses/MIT",
+  "programmingLanguage": [
+    {
+      "@type": "ComputerLanguage",
+      "name": "Python"
+    }
+  ],
+  "runtimePlatform": "Python 3.12+",
+  "version": "0.1.0",
+  "author": {
+    "@type": "Person",
+    "name": "Kevin Couton",
+    "url": "https://github.com/kevincouton"
+  },
+  "keywords": "composable, education, fine-tuning, llm, machine-learning, pretraining, pytorch, slm, small-language-models, tokenizers, small language model, SFT, DPO, LoRA, PyTorch",
+  "isAccessibleForFree": true
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Should I train a small language model or adopt an existing model?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Adopt an existing SLM when a suitable model already meets held-out task, latency, memory, safety, and license requirements — prompting or retrieval can also remove the need for adaptation. Train only for a measured gap that training can address, such as learning mechanics, conversation behavior, domain adaptation, preference alignment, or a provisioned distillation objective."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Which blueprints in composable-slm-kit are implemented today?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Only scratch-toy-dialog is implemented and proven: a CPU-runnable reference covering tokenizer, pretrain, SFT, evaluation, and greedy generation on bundled synthetic fixtures. The other four blueprints — sft-existing-slm, domain-lora, preference-dpo, and logit-distillation — are planned decision guidance; verify --smoke on a planned blueprint exits 4 with 'implementation not available'."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What does slmcompose verify and verify --smoke check?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Plain verify checks project structure, fixtures, blueprint consistency, and that SLMCOMPOSE_KIT_ROOT points to the exact 40-character kit_commit checkout recorded by scaffold. verify --smoke additionally runs the implemented reference's offline smoke test. Verification never clones or downloads code."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What do the scratch-toy-dialog smoke metrics prove?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "They prove deterministic software mechanics: strict JSONL parsing, assistant-only SFT masks, checkpoint lineage, exact CPU resume, token-weighted held-out evaluation, and repeatable greedy token IDs. Toy losses and generations on bundled synthetic fixtures are not evidence of general language quality, safety, or production readiness."
+      }
+    }
+  ]
+}
+</script>
+<style>
+:root {
+  --bg: #0d1117; --panel: #161b22; --panel2: #1c2129; --border: #2d333b;
+  --text: #e6edf3; --dim: #9da7b3; --accent: #d29922; --accent2: #58a6ff;
+  --chip: #21262d; --green: #3fb950; --red: #f85149; --purple: #bc8cff;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 74px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent2); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; border-radius: 4px; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code { font-size: 0.92em; }
+p code, li code, td code, .card code { background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+.skip { position: absolute; left: -9999px; top: 0; background: var(--accent); color: #0d1117; padding: 8px 14px; z-index: 50; font-weight: 600; }
+.skip:focus { left: 12px; top: 8px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+.topbar { border-bottom: 1px solid var(--border); background: rgba(13,17,23,.95); }
+.topbar .wrap { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; font-size: 13px; }
+.topbar a { color: var(--dim); }
+.topbar a:hover { color: var(--text); text-decoration: none; }
+.topbar .crumb strong { color: var(--text); font-weight: 600; }
+
+header.hero { padding: 46px 0 28px; background: radial-gradient(900px 360px at 18% -20%, rgba(210,153,34,.13), transparent 70%), radial-gradient(700px 320px at 88% 0%, rgba(88,166,255,.09), transparent 70%); border-bottom: 1px solid var(--border); }
+.eyebrow { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); font-weight: 700; margin: 0 0 10px; }
+h1 { font-size: 40px; line-height: 1.15; margin: 0 0 14px; letter-spacing: -0.025em; }
+h1 code { color: var(--accent); background: none; padding: 0; font-size: 1em; }
+.tagline { color: var(--dim); font-size: 18px; line-height: 1.6; margin: 0 0 20px; max-width: 820px; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+.badge { display: inline-block; font-size: 12px; border-radius: 999px; padding: 3px 11px; background: var(--chip); border: 1px solid var(--border); color: var(--dim); font-weight: 500; }
+.badge.accent { color: var(--accent); border-color: rgba(210,153,34,.45); }
+.badge.green { color: var(--green); border-color: rgba(63,185,80,.4); }
+.badge.planned { color: var(--dim); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn { display: inline-block; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #0d1117; }
+.btn:hover { text-decoration: none; filter: brightness(1.12); }
+.flow-strip { margin-top: 26px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--dim); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 11px 14px; overflow-x: auto; white-space: nowrap; }
+.flow-strip b { color: var(--accent); font-weight: 600; }
+
+nav.topnav { position: sticky; top: 0; z-index: 20; background: rgba(13,17,23,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+nav.topnav .wrap { display: flex; gap: 20px; overflow-x: auto; white-space: nowrap; padding-top: 11px; padding-bottom: 11px; font-size: 13.5px; scrollbar-width: thin; }
+nav.topnav a { color: var(--dim); }
+nav.topnav a:hover { color: var(--text); text-decoration: none; }
+nav.topnav a.docs-link { color: var(--accent2); margin-left: auto; }
+
+main { padding: 12px 0 64px; }
+section { padding-top: 30px; }
+h2 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+h3 { font-size: 16.5px; margin: 0 0 8px; }
+.sub { color: var(--dim); font-size: 14px; margin: 0 0 18px; max-width: 860px; }
+.section-head { margin-bottom: 16px; }
+
+.grid { display: grid; gap: 14px; }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+.card h3 { overflow-wrap: anywhere; }
+.card p { color: var(--dim); margin: 6px 0 0; font-size: 14px; }
+.card.planned-card { border-style: dashed; }
+.bp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.status { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; border: 1px solid var(--border); }
+.status.proven { color: var(--green); border-color: rgba(63,185,80,.45); background: rgba(63,185,80,.08); }
+.status.plan { color: var(--dim); background: var(--chip); }
+.pill-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.pill { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; background: var(--chip); border: 1px solid var(--border); color: var(--dim); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pill.layer { color: var(--accent2); }
+
+.lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 14px 0 4px; font-weight: 600; }
+ul.choose, ul.reject { margin: 4px 0; padding-left: 0; list-style: none; font-size: 13.5px; }
+ul.choose li, ul.reject li { margin: 4px 0; padding-left: 22px; position: relative; color: var(--text); }
+ul.choose li::before { content: "\2713"; position: absolute; left: 2px; color: var(--green); font-weight: 700; }
+ul.reject li::before { content: "\2717"; position: absolute; left: 2px; color: var(--red); font-weight: 700; }
+.adopt { background: var(--bg); border-left: 3px solid var(--accent); border-radius: 6px; padding: 9px 12px; font-size: 13px; color: var(--dim); margin-top: 12px; }
+.adopt strong { color: var(--accent); }
+
+details { background: rgba(13,17,23,.45); border: 1px solid var(--border); border-radius: 8px; margin-top: 12px; padding: 9px 12px; }
+summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--accent2); }
+details[open] summary { margin-bottom: 6px; }
+
+.banner { border: 1px solid rgba(63,185,80,.35); background: var(--panel); border-left: 3px solid var(--green); border-radius: 8px; padding: 12px 16px; font-size: 14px; color: var(--dim); margin: 14px 0; }
+.banner.warn { border-color: rgba(210,153,34,.4); border-left-color: var(--accent); }
+.banner strong { color: var(--text); }
+
+.codeblock { background: #0b0f14; border: 1px solid var(--border); border-radius: 10px; margin: 14px 0; overflow: hidden; }
+.codebar { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.copy-btn { background: var(--chip); color: var(--dim); border: 1px solid var(--border); border-radius: 5px; font-size: 11px; padding: 2px 8px; cursor: pointer; text-transform: none; letter-spacing: 0; }
+.copy-btn:hover { color: var(--text); border-color: var(--accent2); }
+pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-size: 13px; line-height: 1.6; color: var(--text); }
+.codeblock pre code { background: none; padding: 0; }
+.tok-c { color: #8b949e; font-style: italic; }
+.tok-s { color: #a5d6ff; }
+.tok-k { color: #79c0ff; }
+.tok-n { color: #d29922; }
+.tok-v { color: #d2a8ff; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin: 12px 0 18px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+th { background: var(--panel2); color: var(--text); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td { color: var(--dim); }
+td strong { color: var(--text); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field.grow { flex: 1 1 240px; }
+.field label { font-size: 12px; color: var(--dim); font-weight: 600; }
+input[type="search"], select { background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 9px 12px; font-size: 14px; width: 100%; }
+.count { font-size: 13px; color: var(--dim); margin: 0 0 12px 2px; }
+.empty { display: none; background: var(--panel); border: 1px dashed var(--border); border-radius: 10px; padding: 20px; text-align: center; color: var(--dim); }
+
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 16px 0; }
+.flow .step { flex: 1 1 150px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.flow .step b { display: block; color: var(--accent); font-size: 13.5px; margin-bottom: 4px; }
+.flow .step span { font-size: 12.5px; color: var(--dim); display: block; }
+.metric { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.metric .num { font-size: 24px; font-weight: 700; color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.metric .cap { font-size: 12.5px; color: var(--dim); margin-top: 3px; }
+
+.prose { max-width: 880px; padding-top: 28px; }
+.prose h2 { font-size: 22px; margin-top: 34px; padding-top: 10px; }
+.prose h3 { font-size: 17px; margin-top: 24px; color: var(--text); }
+.prose p, .prose li { color: #c9d1d9; }
+.prose ul, .prose ol { padding-left: 24px; }
+.prose li { margin: 6px 0; }
+.prose h1 { font-size: 32px; }
+.related { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 4px; }
+.page-hero { padding: 30px 0 22px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.page-hero h1 { font-size: 32px; margin-bottom: 8px; }
+.page-hero p { color: var(--dim); margin: 0; max-width: 780px; }
+
+footer.site { border-top: 1px solid var(--border); padding: 28px 0 44px; color: var(--dim); font-size: 13.5px; }
+footer.site .links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 10px; }
+footer.site p { margin: 6px 0; }
+
+@media (max-width: 640px) {
+  h1 { font-size: 30px; }
+  header.hero { padding: 32px 0 22px; }
+  h2 { font-size: 21px; }
+  .g2, .g3 { grid-template-columns: 1fr; }
+  .card { padding: 15px; }
+  .btn { width: 100%; text-align: center; }
+  .actions { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="topbar">
+  <div class="wrap">
+    <div class="crumb"><a href="https://kevincouton.github.io/">&larr; Kevin Couton &middot; Projects</a> &nbsp;/&nbsp; <strong>composable-slm-kit</strong></div>
+    <div><a href="https://github.com/kevincouton/composable-slm-kit">GitHub repository</a> &middot; <a href="https://kevincouton.github.io/">kevincouton.github.io</a></div>
+  </div>
+</div>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Composable SLM decision &amp; reference kit</p>
+    <h1><code>composable-slm-kit</code></h1>
+    <p class="tagline">Decide whether to train a small language model, choose the smallest appropriate training stage, and scaffold a project pinned to an exact kit commit. One original, CPU-runnable reference proves the tokenizer &rarr; pretrain &rarr; SFT &rarr; evaluation workflow on bundled synthetic fixtures.</p>
+    <div class="badges">
+      <span class="badge accent">MIT License</span>
+      <span class="badge">Python 3.12+ &middot; stdlib decision CLI</span>
+      <span class="badge">Never downloads during verify</span>
+      <span class="badge green">1 proven blueprint</span>
+      <span class="badge">4 planned blueprints</span>
+    </div>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/kevincouton/composable-slm-kit">View on GitHub</a>
+      <a class="btn" href="#quickstart">Quick start &darr;</a>
+      <a class="btn" href="problem-discovery.html">Read the decision guide</a>
+    </div>
+    <div class="flow-strip"><b>decide</b> diagnose &rarr; catalog &rarr; blueprint &nbsp;|&nbsp; <b>build</b> scaffold &rarr; pin 40-char kit_commit &rarr; verify &nbsp;|&nbsp; <b>prove</b> tokenizer &rarr; pretrain &rarr; SFT &rarr; eval</div>
+  </div>
+</header>
+<nav class="topnav" aria-label="Section navigation">
+  <div class="wrap">
+    <a href="#quickstart">Quick start</a>
+    <a href="#blueprints">Blueprints</a>
+    <a href="#decision-guide">Decision guide</a>
+    <a href="#catalog">Stack catalog</a>
+    <a href="#pipeline">Reference pipeline</a>
+    <a href="#limitations">Scope &amp; limits</a>
+    <a href="#development">Development</a>
+    <a class="docs-link" href="problem-discovery.html">Full guides &rarr;</a>
+  </div>
+</nav>
+<main id="main" class="wrap">
+
+  <section id="quickstart">
+    <div class="section-head">
+      <h2>Quick start</h2>
+      <p class="sub">Run from the repository root with Python 3.12 or newer. The decision CLI uses only the Python standard library and never downloads during verification.</p>
+    </div>
+    <div class="codeblock"><div class="codebar"><span>shell — decision, scaffold, verify</span><button type="button" class="copy-btn" data-copy>Copy</button></div><pre><code>python cli/slmcompose.py diagnose --objective learn --base-model none --data toy --compute cpu
+python cli/slmcompose.py catalog
+python cli/slmcompose.py blueprint scratch-toy-dialog
+python cli/slmcompose.py scaffold --archetype scratch-toy-dialog --name my-slm --output my-slm
+SLMCOMPOSE_KIT_ROOT=<span class="tok-s">"$PWD"</span> python cli/slmcompose.py verify my-slm
+SLMCOMPOSE_KIT_ROOT=<span class="tok-s">"$PWD"</span> python cli/slmcompose.py verify my-slm --smoke</code></pre></div>
+    <div class="prose" style="padding-top:4px"><p>Run these commands from the repository root with Python 3.12 or newer. The decision CLI uses only the Python standard library and never downloads during verification. The final smoke command additionally needs the reference's pinned CPU dependencies; see the <a href="reference.html">reference setup</a>.</p>
+<p>Scaffolding writes a thin project, original toy fixtures, and a 40-character <code>kit_commit</code>; it does not copy implementation internals or train a model. Plain <code>verify</code> checks structure, fixtures, blueprint consistency, and the exact checkout commit. <code>verify --smoke</code> runs the implemented reference's offline smoke test. For a planned blueprint it exits 4 with <code>implementation not available</code>.</p>
+<p>Set <code>SLMCOMPOSE_KIT_ROOT</code> to the checkout at the generated project's recorded commit. A missing, non-Git, or mismatched checkout exits 3 rather than silently using different code. Verification never clones or downloads.</p></div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card"><h3>1. Diagnose honestly</h3><p><code>slmcompose.py diagnose</code> weighs objective, base model, data, and compute constraints. A suitable existing model is a first-class recommendation — not a failure state.</p></div>
+      <div class="card"><h3>2. Scaffold a thin project</h3><p><code>scaffold</code> writes original toy fixtures and a 40-character <code>kit_commit</code>. It does not copy implementation internals or start training.</p></div>
+      <div class="card"><h3>3. Verify the exact pin</h3><p><code>verify</code> rejects a missing, non-Git, or mismatched checkout (exit 3) via <code>SLMCOMPOSE_KIT_ROOT</code>. It never clones or downloads to &ldquo;fix&rdquo; a mismatch.</p></div>
+    </div>
+  </section>
+
+  <section id="blueprints">
+    <div class="section-head">
+      <h2>Five blueprints — one proven, four planned</h2>
+      <p class="sub">Only <code>scratch-toy-dialog</code> has a proven executable implementation in this repository. The other four blueprints are explicit decision recipes: they tell you what inputs, contracts, and evidence a stage requires without pretending a pipeline exists.</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Blueprint</th><th>Blueprint status</th><th>Status</th><th>What you get today</th></tr></thead>
+        <tbody><tr><td><a href="#bp-scratch-toy-dialog"><code>scratch-toy-dialog</code></a></td><td>implemented</td><td><span class="status proven">implemented / proven</span></td><td>Runnable reference + scaffold + offline smoke verification.</td></tr><tr><td><a href="#bp-sft-existing-slm"><code>sft-existing-slm</code></a></td><td>planned</td><td><span class="status plan">planned</span></td><td>Decision recipe only. <code>verify --smoke</code> exits 4 (<code>implementation not available</code>).</td></tr><tr><td><a href="#bp-domain-lora"><code>domain-lora</code></a></td><td>planned</td><td><span class="status plan">planned</span></td><td>Decision recipe only. <code>verify --smoke</code> exits 4 (<code>implementation not available</code>).</td></tr><tr><td><a href="#bp-preference-dpo"><code>preference-dpo</code></a></td><td>planned</td><td><span class="status plan">planned</span></td><td>Decision recipe only. <code>verify --smoke</code> exits 4 (<code>implementation not available</code>).</td></tr><tr><td><a href="#bp-logit-distillation"><code>logit-distillation</code></a></td><td>planned</td><td><span class="status plan">planned</span></td><td>Decision recipe only. <code>verify --smoke</code> exits 4 (<code>implementation not available</code>).</td></tr></tbody>
+      </table>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <article class="card bp-card" id="bp-scratch-toy-dialog">
+  <div class="bp-head">
+    <h3><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/blueprints/archetypes.json"><code>scratch-toy-dialog</code></a></h3>
+    <span class="status proven">implemented &middot; proven</span>
+  </div>
+  <div class="lbl">When to choose</div>
+  <ul class="choose"><li>The goal is to learn tokenizer-to-chat mechanics on a tiny original corpus.</li><li>No pretrained base is available and a small architecture experiment is acceptable.</li></ul>
+  <div class="lbl">When not to choose</div>
+  <ul class="reject"><li>Useful general assistant behavior is the immediate goal.</li><li>A compatible pretrained model already satisfies the task.</li></ul>
+  <div class="adopt"><strong>Adopt instead:</strong> Adopt an existing SLM when the goal is assistant utility rather than learning training mechanics.</div>
+  <details>
+    <summary>Stack layers, data schema, prerequisites &amp; evaluation</summary>
+    <div class="lbl">Required catalog layers</div>
+    <div style="margin-top:8px"><span class="pill layer">artifacts</span> <span class="pill-row" style="display:inline-flex"><span class="pill">safetensors</span></span></div><div style="margin-top:8px"><span class="pill layer">data</span> <span class="pill-row" style="display:inline-flex"><span class="pill">datasets</span></span></div><div style="margin-top:8px"><span class="pill layer">evaluation</span> <span class="pill-row" style="display:inline-flex"><span class="pill">lm-evaluation-harness</span></span></div><div style="margin-top:8px"><span class="pill layer">model</span> <span class="pill-row" style="display:inline-flex"><span class="pill">transformers</span></span></div><div style="margin-top:8px"><span class="pill layer">tokenization</span> <span class="pill-row" style="display:inline-flex"><span class="pill">tokenizers</span></span></div><div style="margin-top:8px"><span class="pill layer">training</span> <span class="pill-row" style="display:inline-flex"><span class="pill">pytorch</span></span></div>
+    <div class="lbl">Prerequisites</div>
+    <ul class="choose"><li>An original or appropriately licensed toy corpus.</li><li>Explicit tokenizer, template, and checkpoint lineage contracts.</li></ul>
+    <div class="lbl">Minimum data schema (JSONL)</div>
+    <div class="codeblock"><div class="codebar"><span>minimum data schema</span></div><pre><code>{
+  <span class="tok-k">"conversation_record"</span>: {
+    <span class="tok-k">"conversations"</span>: <span class="tok-s">"ordered role/content turns"</span>
+  },
+  <span class="tok-k">"format"</span>: <span class="tok-s">"JSONL"</span>,
+  <span class="tok-k">"pretrain_record"</span>: {
+    <span class="tok-k">"text"</span>: <span class="tok-s">"non-empty string"</span>
+  }
+}</code></pre></div>
+    <div class="lbl">Evaluation requirements</div>
+    <ul class="choose"><li>Held-out token loss and fixed greedy generations.</li><li>Toy results labeled as smoke evidence rather than model-quality evidence.</li></ul>
+    <div class="lbl">Hardware assumptions</div>
+    <ul class="choose"><li>A CPU is sufficient for the planned tiny reference smoke run.</li></ul>
+  </details>
+</article>
+<article class="card bp-card planned-card" id="bp-sft-existing-slm">
+  <div class="bp-head">
+    <h3><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/blueprints/archetypes.json"><code>sft-existing-slm</code></a></h3>
+    <span class="status plan">planned &middot; no executable pipeline</span>
+  </div>
+  <div class="lbl">When to choose</div>
+  <ul class="choose"><li>A compatible pretrained base needs supervised conversational behavior.</li><li>Conversation records with the target roles and responses are available.</li></ul>
+  <div class="lbl">When not to choose</div>
+  <ul class="reject"><li>No compatible base checkpoint can be identified.</li><li>The objective is domain knowledge adaptation rather than conversational supervision.</li></ul>
+  <div class="adopt"><strong>Adopt instead:</strong> Adopt an instruction-tuned SLM if it already meets held-out task and safety requirements.</div>
+  <details>
+    <summary>Stack layers, data schema, prerequisites &amp; evaluation</summary>
+    <div class="lbl">Required catalog layers</div>
+    <div style="margin-top:8px"><span class="pill layer">artifacts</span> <span class="pill-row" style="display:inline-flex"><span class="pill">safetensors</span></span></div><div style="margin-top:8px"><span class="pill layer">data</span> <span class="pill-row" style="display:inline-flex"><span class="pill">datasets</span></span></div><div style="margin-top:8px"><span class="pill layer">evaluation</span> <span class="pill-row" style="display:inline-flex"><span class="pill">lm-evaluation-harness</span></span></div><div style="margin-top:8px"><span class="pill layer">model</span> <span class="pill-row" style="display:inline-flex"><span class="pill">transformers</span></span></div><div style="margin-top:8px"><span class="pill layer">preference</span> <span class="pill-row" style="display:inline-flex"><span class="pill">trl</span></span></div><div style="margin-top:8px"><span class="pill layer">tokenization</span> <span class="pill-row" style="display:inline-flex"><span class="pill">tokenizers</span></span></div><div style="margin-top:8px"><span class="pill layer">training</span> <span class="pill-row" style="display:inline-flex"><span class="pill">pytorch</span></span></div>
+    <div class="lbl">Prerequisites</div>
+    <ul class="choose"><li>An identified pretrained base with compatible tokenizer and chat template.</li><li>Rights to use the base model and conversation data.</li></ul>
+    <div class="lbl">Minimum data schema (JSONL)</div>
+    <div class="codeblock"><div class="codebar"><span>minimum data schema</span></div><pre><code>{
+  <span class="tok-k">"conversation_record"</span>: {
+    <span class="tok-k">"conversations"</span>: <span class="tok-s">"ordered role/content turns"</span>
+  },
+  <span class="tok-k">"format"</span>: <span class="tok-s">"JSONL"</span>
+}</code></pre></div>
+    <div class="lbl">Evaluation requirements</div>
+    <ul class="choose"><li>Compare held-out conversation loss and fixed prompts against the base.</li><li>Record checkpoint lineage, template version, and decoding settings.</li></ul>
+    <div class="lbl">Hardware assumptions</div>
+    <ul class="choose"><li>Hardware depends on the selected base; optimizer state and activations must fit the training device.</li></ul>
+  </details>
+</article>
+<article class="card bp-card planned-card" id="bp-domain-lora">
+  <div class="bp-head">
+    <h3><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/blueprints/archetypes.json"><code>domain-lora</code></a></h3>
+    <span class="status plan">planned &middot; no executable pipeline</span>
+  </div>
+  <div class="lbl">When to choose</div>
+  <ul class="choose"><li>A compatible base needs domain adaptation with limited trainable parameters.</li><li>Domain text or supervised domain examples and an evaluation set are available.</li></ul>
+  <div class="lbl">When not to choose</div>
+  <ul class="reject"><li>No base checkpoint is available.</li><li>The required behavior is already available through retrieval or prompting.</li></ul>
+  <div class="adopt"><strong>Adopt instead:</strong> Prefer retrieval or an existing domain model when either meets the measured requirement without adaptation.</div>
+  <details>
+    <summary>Stack layers, data schema, prerequisites &amp; evaluation</summary>
+    <div class="lbl">Required catalog layers</div>
+    <div style="margin-top:8px"><span class="pill layer">adaptation</span> <span class="pill-row" style="display:inline-flex"><span class="pill">peft</span></span></div><div style="margin-top:8px"><span class="pill layer">artifacts</span> <span class="pill-row" style="display:inline-flex"><span class="pill">safetensors</span></span></div><div style="margin-top:8px"><span class="pill layer">data</span> <span class="pill-row" style="display:inline-flex"><span class="pill">datasets</span></span></div><div style="margin-top:8px"><span class="pill layer">evaluation</span> <span class="pill-row" style="display:inline-flex"><span class="pill">lm-evaluation-harness</span></span></div><div style="margin-top:8px"><span class="pill layer">model</span> <span class="pill-row" style="display:inline-flex"><span class="pill">transformers</span></span></div><div style="margin-top:8px"><span class="pill layer">tokenization</span> <span class="pill-row" style="display:inline-flex"><span class="pill">tokenizers</span></span></div><div style="margin-top:8px"><span class="pill layer">training</span> <span class="pill-row" style="display:inline-flex"><span class="pill">pytorch</span></span></div>
+    <div class="lbl">Prerequisites</div>
+    <ul class="choose"><li>An identified base checkpoint and architecture supported by the adapter method.</li><li>A held-out domain set and reviewed data and base-model terms.</li></ul>
+    <div class="lbl">Minimum data schema (JSONL)</div>
+    <div class="codeblock"><div class="codebar"><span>minimum data schema</span></div><pre><code>{
+  <span class="tok-k">"domain_record"</span>: {
+    <span class="tok-k">"text"</span>: <span class="tok-s">"non-empty domain text"</span>
+  },
+  <span class="tok-k">"format"</span>: <span class="tok-s">"JSONL"</span>
+}</code></pre></div>
+    <div class="lbl">Evaluation requirements</div>
+    <ul class="choose"><li>Compare the adapter against the frozen base on held-out domain examples.</li><li>Check general-behavior regression where that behavior matters.</li></ul>
+    <div class="lbl">Hardware assumptions</div>
+    <ul class="choose"><li>LoRA reduces trainable state but still requires memory for base weights and activations.</li></ul>
+  </details>
+</article>
+<article class="card bp-card planned-card" id="bp-preference-dpo">
+  <div class="bp-head">
+    <h3><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/blueprints/archetypes.json"><code>preference-dpo</code></a></h3>
+    <span class="status plan">planned &middot; no executable pipeline</span>
+  </div>
+  <div class="lbl">When to choose</div>
+  <ul class="choose"><li>An SFT checkpoint needs offline chosen/rejected preference optimization.</li><li>Preference pairs and a fixed evaluation protocol are available.</li></ul>
+  <div class="lbl">When not to choose</div>
+  <ul class="reject"><li>The starting checkpoint has not completed SFT.</li><li>Only conversations without chosen/rejected pairs are available.</li></ul>
+  <div class="adopt"><strong>Adopt instead:</strong> Keep the SFT model or adopt an existing aligned model when preference data or measured benefit is absent.</div>
+  <details>
+    <summary>Stack layers, data schema, prerequisites &amp; evaluation</summary>
+    <div class="lbl">Required catalog layers</div>
+    <div style="margin-top:8px"><span class="pill layer">artifacts</span> <span class="pill-row" style="display:inline-flex"><span class="pill">safetensors</span></span></div><div style="margin-top:8px"><span class="pill layer">data</span> <span class="pill-row" style="display:inline-flex"><span class="pill">datasets</span></span></div><div style="margin-top:8px"><span class="pill layer">evaluation</span> <span class="pill-row" style="display:inline-flex"><span class="pill">lm-evaluation-harness</span></span></div><div style="margin-top:8px"><span class="pill layer">model</span> <span class="pill-row" style="display:inline-flex"><span class="pill">transformers</span></span></div><div style="margin-top:8px"><span class="pill layer">preference</span> <span class="pill-row" style="display:inline-flex"><span class="pill">trl</span></span></div><div style="margin-top:8px"><span class="pill layer">tokenization</span> <span class="pill-row" style="display:inline-flex"><span class="pill">tokenizers</span></span></div><div style="margin-top:8px"><span class="pill layer">training</span> <span class="pill-row" style="display:inline-flex"><span class="pill">pytorch</span></span></div>
+    <div class="lbl">Prerequisites</div>
+    <ul class="choose"><li>A recorded SFT parent checkpoint and compatible tokenizer/template.</li><li>Reviewed chosen/rejected pairs; this blueprint is offline DPO, not reinforcement learning.</li></ul>
+    <div class="lbl">Minimum data schema (JSONL)</div>
+    <div class="codeblock"><div class="codebar"><span>minimum data schema</span></div><pre><code>{
+  <span class="tok-k">"format"</span>: <span class="tok-s">"JSONL"</span>,
+  <span class="tok-k">"preference_record"</span>: {
+    <span class="tok-k">"chosen"</span>: <span class="tok-s">"preferred response"</span>,
+    <span class="tok-k">"rejected"</span>: <span class="tok-s">"dispreferred response"</span>
+  }
+}</code></pre></div>
+    <div class="lbl">Evaluation requirements</div>
+    <ul class="choose"><li>Compare the SFT parent and DPO result on held-out preferences and task prompts.</li><li>Monitor degeneration and retain exact data and parent lineage.</li></ul>
+    <div class="lbl">Hardware assumptions</div>
+    <ul class="choose"><li>DPO commonly needs policy and reference-model state; memory depends on the selected implementation.</li></ul>
+  </details>
+</article>
+<article class="card bp-card planned-card" id="bp-logit-distillation">
+  <div class="bp-head">
+    <h3><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/blueprints/archetypes.json"><code>logit-distillation</code></a></h3>
+    <span class="status plan">planned &middot; no executable pipeline</span>
+  </div>
+  <div class="lbl">When to choose</div>
+  <ul class="choose"><li>Teacher logits are available for the exact student inputs.</li><li>Teacher and student tokenizers are demonstrably compatible.</li></ul>
+  <div class="lbl">When not to choose</div>
+  <ul class="reject"><li>Only teacher-generated text is available; that is sequence-level distillation.</li><li>Tokenizer mappings or vocabulary compatibility cannot be established.</li></ul>
+  <div class="adopt"><strong>Adopt instead:</strong> Use the teacher or an existing small model when compatible logits are unavailable or distillation shows no measured benefit.</div>
+  <details>
+    <summary>Stack layers, data schema, prerequisites &amp; evaluation</summary>
+    <div class="lbl">Required catalog layers</div>
+    <div style="margin-top:8px"><span class="pill layer">artifacts</span> <span class="pill-row" style="display:inline-flex"><span class="pill">safetensors</span></span></div><div style="margin-top:8px"><span class="pill layer">data</span> <span class="pill-row" style="display:inline-flex"><span class="pill">datasets</span></span></div><div style="margin-top:8px"><span class="pill layer">evaluation</span> <span class="pill-row" style="display:inline-flex"><span class="pill">lm-evaluation-harness</span></span></div><div style="margin-top:8px"><span class="pill layer">model</span> <span class="pill-row" style="display:inline-flex"><span class="pill">transformers</span></span></div><div style="margin-top:8px"><span class="pill layer">tokenization</span> <span class="pill-row" style="display:inline-flex"><span class="pill">tokenizers</span></span></div><div style="margin-top:8px"><span class="pill layer">training</span> <span class="pill-row" style="display:inline-flex"><span class="pill">pytorch</span></span></div>
+    <div class="lbl">Prerequisites</div>
+    <ul class="choose"><li>Teacher and student tokenizers with an explicit compatibility mapping.</li><li>Recorded teacher logits aligned to student tokens and permission to use both models.</li></ul>
+    <div class="lbl">Minimum data schema (versioned local artifact)</div>
+    <div class="codeblock"><div class="codebar"><span>minimum data schema</span></div><pre><code>{
+  <span class="tok-k">"distillation_record"</span>: {
+    <span class="tok-k">"input_ids"</span>: <span class="tok-s">"token IDs"</span>,
+    <span class="tok-k">"teacher_logits"</span>: <span class="tok-s">"aligned teacher logits"</span>
+  },
+  <span class="tok-k">"format"</span>: <span class="tok-s">"versioned local artifact"</span>
+}</code></pre></div>
+    <div class="lbl">Evaluation requirements</div>
+    <ul class="choose"><li>Compare student and starting checkpoint on held-out task data.</li><li>Record teacher identity, token alignment, logits digest, and generation settings.</li></ul>
+    <div class="lbl">Hardware assumptions</div>
+    <ul class="choose"><li>Teacher-logit storage and aligned batch tensors can require substantial disk and memory even when the teacher is not executed online.</li></ul>
+  </details>
+</article>
+    </div>
+  </section>
+
+  <section id="decision-guide">
+    <div class="section-head">
+      <h2>Decision guide: adopt first, smallest stage second</h2>
+      <p class="sub">The smallest valid solution is often an existing model, not a training run. Work through the gates in order before selecting components.</p>
+    </div>
+    <div class="grid g2">
+      <div class="card">
+        <h3>1. Is training necessary?</h3>
+        <p>Adopt an existing SLM when it already meets held-out task, latency, memory, safety, and license requirements. Prompting or retrieval can also remove the need for adaptation. Record a baseline and acceptance criteria before training.</p>
+      </div>
+      <div class="card">
+        <h3>2. Which stage is actually required?</h3>
+        <p>DPO is offline preference optimization on chosen/rejected pairs after SFT — not reinforcement learning. Logit distillation needs teacher logits aligned to student tokens and tokenizer compatibility. Reasoning-formatted SFT remains SFT.</p>
+      </div>
+      <div class="card">
+        <h3>3. What are the binding constraints?</h3>
+        <p>Data rights &amp; provenance, exact base checkpoint and tokenizer compatibility, optimizer/activation memory, held-out task evaluation, and artifact rollback. The CLI <code>compute</code> input is captured as a constraint but does not currently alter recommendations.</p>
+      </div>
+      <div class="card">
+        <h3>4. What is the smallest valid composition?</h3>
+        <p>Choose only the layers required by the selected blueprint, then prove compatibility at the <a href="composable-seams.html">composable seams</a>. The catalog records candidates and limitations — it is not a claim every package is installed or integrated.</p>
+      </div>
+    </div>
+
+    <h3 style="margin-top:26px;font-size:18px">Decision map</h3>
+    <div class="prose" style="padding-top:0"><div class="table-wrap"><table><thead><tr><th>Objective and available inputs</th><th>Recommendation</th></tr></thead><tbody><tr><td>General assistant goal with a suitable existing model</td><td>Adopt the existing SLM</td></tr><tr><td>Learning with no base and toy data</td><td><code>scratch-toy-dialog</code> <span class="status proven">proven</span></td></tr><tr><td>Conversations plus a compatible base</td><td><code>sft-existing-slm</code> (planned) <span class="status plan">planned recipe</span></td></tr><tr><td>Domain text plus a compatible base</td><td><code>domain-lora</code> (planned) <span class="status plan">planned recipe</span></td></tr><tr><td>Chosen/rejected pairs plus an SFT base</td><td><code>preference-dpo</code> (planned) <span class="status plan">planned recipe</span></td></tr><tr><td>Aligned teacher logits plus compatible tokenizers</td><td><code>logit-distillation</code> (planned) <span class="status plan">planned recipe</span></td></tr></tbody></table></div></div>
+
+    <h3 style="margin-top:22px;font-size:18px">Try the decision CLI</h3>
+    <p class="sub" style="margin-bottom:6px">These commands print decisions and current implementation status. They do not install packages, fetch weights, or start training.</p>
+    <div class="codeblock"><div class="codebar"><span>shell — diagnose examples</span></div><pre><code>python cli/slmcompose.py diagnose --objective chat --base-model yes --data conversations --compute gpu
+python cli/slmcompose.py diagnose --objective preference --base-model sft --data preferences --compute cpu
+python cli/slmcompose.py diagnose --objective distill --base-model yes --data teacher-logits --compute gpu --tokenizer-compatible yes</code></pre></div>
+    <p style="font-size:14px"><a href="problem-discovery.html">Read the full problem discovery &amp; decision guide &rarr;</a></p>
+  </section>
+
+  <section id="catalog">
+    <div class="section-head">
+      <h2>Composable stack layers &amp; component catalog</h2>
+      <p class="sub">Candidate open-source components across 9 layers, with their pairings, licenses, hardware notes, and explicit limitations. Catalog entries are decision metadata, not bundled integrations: the scratch reference uses its own original tokenizer and model.</p>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Layer</th><th>Boundary question</th></tr></thead><tbody><tr><td>Data</td><td>Are schema, provenance, rights, and document-level split explicit?</td></tr><tr><td>Tokenization</td><td>Do vocabulary, ordered token definitions, and special-token IDs match exactly?</td></tr><tr><td>Model</td><td>Does the checkpoint match every shape- or numerics-affecting configuration field?</td></tr><tr><td>Training</td><td>Are seed, optimizer, scheduler, RNG, and next unconsumed document recorded?</td></tr><tr><td>Adaptation</td><td>Is the exact compatible base checkpoint identified?</td></tr><tr><td>Preference</td><td>Is there a valid SFT parent and chosen/rejected supervision?</td></tr><tr><td>Evaluation</td><td>Are held-out data, prompts, settings, checkpoint, and environment recorded?</td></tr><tr><td>Artifacts</td><td>Are writes atomic and loads strict?</td></tr><tr><td>Serving</td><td>Are model, tokenizer, hardware, and output terms compatible with the deployment?</td></tr></tbody></table></div>
+    <div class="controls" role="search" aria-label="Filter component catalog">
+      <div class="field grow">
+        <label for="catalog-q">Search by package, role, or pairing</label>
+        <input id="catalog-q" type="search" placeholder="e.g. pytorch, LoRA, evaluation, vllm&hellip;" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="catalog-layer">Layer</label>
+        <select id="catalog-layer"><option value="">All layers</option><option value="adaptation">adaptation</option><option value="artifacts">artifacts</option><option value="data">data</option><option value="evaluation">evaluation</option><option value="model">model</option><option value="preference">preference</option><option value="serving">serving</option><option value="tokenization">tokenization</option><option value="training">training</option></select>
+      </div>
+    </div>
+    <p id="catalog-count" class="count" aria-live="polite">Showing 9 of 9 catalog components</p>
+    <div id="catalog-empty" class="empty">No components match that filter. Clear the search or choose another layer.</div>
+    <div class="grid g3" id="catalog-grid">
+      <article class="card comp-card" data-layer="data" data-pairings="transformers trl lm-evaluation-harness">
+  <div class="bp-head">
+    <h3><code>datasets</code></h3>
+    <span class="status plan">data</span>
+  </div>
+  <p style="margin-top:0">Load, transform, and share datasets for machine-learning workflows.</p>
+  <div class="pill-row">
+    <span class="badge">Apache-2.0</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">transformers</span><span class="pill">trl</span><span class="pill">lm-evaluation-harness</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>CPU and disk/memory requirements depend on dataset size and format.</p>
+  <div class="lbl">Limitations</div>
+  <p>Dataset rights, quality, and provenance remain the user's responsibility; the library does not supply them.</p>
+  <p style="margin-top:12px"><a href="https://github.com/huggingface/datasets">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="tokenization" data-pairings="transformers peft trl">
+  <div class="bp-head">
+    <h3><code>tokenizers</code></h3>
+    <span class="status plan">tokenization</span>
+  </div>
+  <p style="margin-top:0">Train and run tokenizers, including fast tokenizer implementations used by model libraries.</p>
+  <div class="pill-row">
+    <span class="badge">Apache-2.0</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">transformers</span><span class="pill">peft</span><span class="pill">trl</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>Tokenizer training is normally CPU-bound; corpus size drives time and memory.</p>
+  <div class="lbl">Limitations</div>
+  <p>A tokenizer does not include model weights; vocabulary and special tokens must match the checkpoint.</p>
+  <p style="margin-top:12px"><a href="https://github.com/huggingface/tokenizers">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="model" data-pairings="tokenizers pytorch peft trl safetensors">
+  <div class="bp-head">
+    <h3><code>transformers</code></h3>
+    <span class="status plan">model</span>
+  </div>
+  <p style="margin-top:0">Provide model definitions, pretrained-model loading, tokenization interfaces, and inference APIs.</p>
+  <div class="pill-row">
+    <span class="badge">Apache-2.0</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">tokenizers</span><span class="pill">pytorch</span><span class="pill">peft</span><span class="pill">trl</span><span class="pill">safetensors</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>CPU inference is possible for supported small models; memory and accelerator needs depend on architecture and checkpoint size.</p>
+  <div class="lbl">Limitations</div>
+  <p>Model support and checkpoint licenses vary; library availability does not establish model quality or usage rights.</p>
+  <p style="margin-top:12px"><a href="https://github.com/huggingface/transformers">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="training" data-pairings="transformers peft trl safetensors vllm">
+  <div class="bp-head">
+    <h3><code>torch</code></h3>
+    <span class="status plan">training</span>
+  </div>
+  <p style="margin-top:0">Provide tensor computation, automatic differentiation, optimization, and accelerator support.</p>
+  <div class="pill-row">
+    <span class="badge">BSD-3-Clause</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">transformers</span><span class="pill">peft</span><span class="pill">trl</span><span class="pill">safetensors</span><span class="pill">vllm</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>Runs on CPU and supported accelerators; training memory depends on model, batch, sequence length, and optimizer state.</p>
+  <div class="lbl">Limitations</div>
+  <p>It is a general-purpose framework, not a complete language-model data, training, or evaluation recipe.</p>
+  <p style="margin-top:12px"><a href="https://github.com/pytorch/pytorch">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="adaptation" data-pairings="transformers pytorch trl safetensors">
+  <div class="bp-head">
+    <h3><code>peft</code></h3>
+    <span class="status plan">adaptation</span>
+  </div>
+  <p style="margin-top:0">Apply parameter-efficient fine-tuning methods such as LoRA to compatible models.</p>
+  <div class="pill-row">
+    <span class="badge">Apache-2.0</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">transformers</span><span class="pill">pytorch</span><span class="pill">trl</span><span class="pill">safetensors</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>Adapters reduce trainable-parameter and optimizer memory; base-model activations and weights still consume resources.</p>
+  <div class="lbl">Limitations</div>
+  <p>Method support depends on model architecture; an adapter requires a compatible base checkpoint and does not guarantee domain gains.</p>
+  <p style="margin-top:12px"><a href="https://github.com/huggingface/peft">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="preference" data-pairings="datasets transformers pytorch peft">
+  <div class="bp-head">
+    <h3><code>trl</code></h3>
+    <span class="status plan">preference</span>
+  </div>
+  <p style="margin-top:0">Provide post-training trainers, including supervised fine-tuning and preference-optimization workflows.</p>
+  <div class="pill-row">
+    <span class="badge">Apache-2.0</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">datasets</span><span class="pill">transformers</span><span class="pill">pytorch</span><span class="pill">peft</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>Requirements depend on the selected trainer, model, sequence lengths, and whether reference-model state is needed.</p>
+  <div class="lbl">Limitations</div>
+  <p>The library does not provide an SFT checkpoint, preference data, or evidence that alignment improved.</p>
+  <p style="margin-top:12px"><a href="https://github.com/huggingface/trl">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="evaluation" data-pairings="datasets transformers vllm">
+  <div class="bp-head">
+    <h3><code>lm-eval</code></h3>
+    <span class="status plan">evaluation</span>
+  </div>
+  <p style="margin-top:0">Run reproducible few-shot language-model evaluations across configurable tasks and model backends.</p>
+  <div class="pill-row">
+    <span class="badge">MIT</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">datasets</span><span class="pill">transformers</span><span class="pill">vllm</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>Small models can run on CPU; backend, model size, task data, and batch settings determine runtime and memory.</p>
+  <div class="lbl">Limitations</div>
+  <p>Scores depend on harness, task, prompt, and model versions; benchmark results do not replace task-specific evaluation.</p>
+  <p style="margin-top:12px"><a href="https://github.com/EleutherAI/lm-evaluation-harness">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="artifacts" data-pairings="transformers pytorch peft vllm">
+  <div class="bp-head">
+    <h3><code>safetensors</code></h3>
+    <span class="status plan">artifacts</span>
+  </div>
+  <p style="margin-top:0">Serialize and load tensors through a format designed for safe, efficient storage and distribution.</p>
+  <div class="pill-row">
+    <span class="badge">Apache-2.0</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">transformers</span><span class="pill">pytorch</span><span class="pill">peft</span><span class="pill">vllm</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>Storage and memory use are dominated by tensor shapes and dtypes rather than compute hardware.</p>
+  <div class="lbl">Limitations</div>
+  <p>It stores tensors, not a complete training lineage, evaluation report, tokenizer, or usage license.</p>
+  <p style="margin-top:12px"><a href="https://github.com/safetensors/safetensors">Upstream repository &rarr;</a></p>
+</article><article class="card comp-card" data-layer="serving" data-pairings="pytorch safetensors lm-evaluation-harness">
+  <div class="bp-head">
+    <h3><code>vllm</code></h3>
+    <span class="status plan">serving</span>
+  </div>
+  <p style="margin-top:0">Serve supported language models with high-throughput inference and an OpenAI-compatible server interface.</p>
+  <div class="pill-row">
+    <span class="badge">Apache-2.0</span>
+    <span class="badge">mature</span>
+  </div>
+  <div class="lbl">Pairs with</div>
+  <div class="pill-row"><span class="pill">pytorch</span><span class="pill">safetensors</span><span class="pill">lm-evaluation-harness</span></div>
+  <div class="lbl">Hardware &amp; memory notes</div>
+  <p>Supported hardware and model architectures vary by release; accelerator memory must fit the selected serving configuration.</p>
+  <div class="lbl">Limitations</div>
+  <p>It is an inference and serving engine, not a training framework; model and tokenizer compatibility must be checked.</p>
+  <p style="margin-top:12px"><a href="https://github.com/vllm-project/vllm">Upstream repository &rarr;</a></p>
+</article>
+    </div>
+  </section>
+
+  <section id="pipeline">
+    <div class="section-head">
+      <h2>Verified reference pipeline: <code>scratch-toy-dialog</code></h2>
+      <p class="sub">An original, minimal tokenizer &rarr; pretrain &rarr; SFT &rarr; evaluation pipeline for learning SLM mechanics on bundled synthetic fixtures. It is not a pretrained assistant, a MiniMind fork, or a model-quality demonstration.</p>
+    </div>
+
+    <div class="flow" aria-label="Reference workflow stages">
+      <div class="step"><b>1. Strict JSONL</b><span>Schema, roles &amp; turn order validation; stable SHA-256 document-level split</span></div>
+      <div class="step"><b>2. Byte tokenizer</b><span>256 byte tokens + &lt;unk&gt;, &lt;pad&gt;, &lt;bos&gt;, &lt;eos&gt;; SHA-256 fingerprint</span></div>
+      <div class="step"><b>3. Pretrain</b><span>Dense decoder (RMSNorm, RoPE, SwiGLU, tied embeddings); causal next-token loss</span></div>
+      <div class="step"><b>4. SFT</b><span><code>toy-chat-v1</code> template; assistant-only labels (-100 elsewhere); exact parent check</span></div>
+      <div class="step"><b>5. Evaluate &amp; generate</b><span>Token-weighted held-out loss/PPL, fixed greedy token IDs, strict lineage report</span></div>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>Implemented scope</h3>
+        <div class="prose" style="padding-top:0"><ul><li>Deterministic byte tokenizer with 256 byte tokens and four explicit special tokens.</li><li>Strict pretrain/conversation JSONL readers and stable document-level held-out splits.</li><li><code>toy-chat-v1</code> prompts with assistant-only SFT loss masks.</li><li>Dense decoder-only PyTorch model with RMSNorm, RoPE, causal attention, SwiGLU, and tied embeddings.</li><li>Seeded pretraining/SFT, gradient accumulation/clipping, cosine decay, atomic optimizer-boundary checkpoints, strict lineage, and exact CPU resume.</li><li>Held-out loss/perplexity, fixed greedy generations, and machine-readable reports.</li></ul>
+<p>Not included: LoRA/PEFT, DPO/PPO/GRPO, distillation execution, MoE, multimodality, distributed or mixed-precision training, DeepSpeed, quantization, serving, WebUI, automatic dataset collection, hub downloads, or external benchmark claims.</p></div>
+        <p style="margin-top:12px"><a href="reference.html">Setup, offline tests &amp; direct CLI commands &rarr;</a></p>
+      </div>
+      <div class="card">
+        <h3>Data &amp; pipeline contracts</h3>
+        <p style="margin-top:0">Pretraining JSONL:</p>
+        <div class="codeblock"><div class="codebar"><span>pretrain.jsonl</span></div><pre><code>{<span class="tok-k">"text"</span>:<span class="tok-s">"The sky is blue."</span>}</code></pre></div>
+        <p>SFT conversation JSONL:</p>
+        <div class="codeblock"><div class="codebar"><span>sft.jsonl</span></div><pre><code>{<span class="tok-k">"conversations"</span>:[{<span class="tok-k">"role"</span>:<span class="tok-s">"user"</span>,<span class="tok-k">"content"</span>:<span class="tok-s">"What color is the sky?"</span>},{<span class="tok-k">"role"</span>:<span class="tok-s">"assistant"</span>,<span class="tok-k">"content"</span>:<span class="tok-s">"The sky is blue."</span>}]}</code></pre></div>
+        <div class="codeblock"><div class="codebar"><span>checkpoint lineage flow</span></div><pre><code>validated JSONL → tokenizer/fingerprint → pretrain checkpoint
+                → compatible SFT parent → assistant-masked SFT checkpoint
+                → held-out evaluation + fixed greedy generations</code></pre></div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:28px;font-size:19px">Observed smoke evidence (recorded CPU environment)</h3>
+    <div class="banner warn">
+      <strong>Mechanics, not model quality.</strong> These numbers come from a recorded network-isolated smoke run on bundled toy fixtures (2 pretrain + 2 SFT optimizer steps). A finite loss or repeated greedy IDs demonstrates deterministic execution only — not generalization, factuality, safety, or production fitness.
+    </div>
+    <div class="grid g3">
+      <div class="metric"><div class="num">37 / 67</div><div class="cap">Repository tests / PyTorch reference tests passed (unshare -n network isolation), 30.323s and 59.786s unittest runtimes</div></div>
+      <div class="metric"><div class="num">22.583 s</div><div class="cap">End-to-end smoke wall time, exit 0; 4 validated step checkpoints (pretrain:1–2, sft:1–2)</div></div>
+      <div class="metric"><div class="num">4 docs</div><div class="cap">Held-out split (110 supervised tokens); token-weighted evaluation</div></div>
+      <div class="metric"><div class="num">16.615&hellip;</div><div class="cap">Held-out token loss (exact: 16.61595625443892)</div></div>
+      <div class="metric"><div class="num">16451977&hellip;</div><div class="cap">Held-out perplexity — expected to be enormous on a 2-step toy run</div></div>
+      <div class="metric"><div class="num" style="font-size:20px">[10, 10, 10, 10]</div><div class="cap">Two independent greedy generations returned identical token IDs</div></div>
+    </div>
+    <p class="sub" style="margin-top:12px">Recorded environment: 2.16.0+cpu, NumPy 2.5.5, CPU-only (CUDA unavailable), <code>OMP_NUM_THREADS=2</code>, pinned in <code>requirements-smoke.txt</code>. Full details in the <a href="evidence.html">observed smoke evidence record</a> and <a href="evaluation-and-reproducibility.html">evaluation &amp; reproducibility rules</a>.</p>
+  </section>
+
+  <section id="limitations">
+    <div class="section-head">
+      <h2>Honest scope, exclusions &amp; status boundaries</h2>
+      <p class="sub">What this kit deliberately does not do in its initial release — and the terms that still apply to anything you bring to it.</p>
+    </div>
+    <div class="banner warn">
+      <strong>Read before relying on a blueprint:</strong> scaffolding a planned blueprint produces a project whose <code>verify --smoke</code> intentionally exits <code>4</code> with <code>implementation not available</code>. The <code>compute</code> diagnostic input is a recorded constraint, not a hardware-performance guarantee.
+    </div>
+    <div class="prose"><p>The reference contains an original deterministic byte tokenizer, strict JSONL validation, assistant-only SFT masks, a dense decoder-only PyTorch model, optimizer-boundary checkpoints, exact CPU resume, pretraining, SFT, held-out evaluation, and greedy generation. Its fixtures demonstrate mechanics only; toy losses and generations are not evidence of general language ability.</p>
+<p>The initial release excludes LoRA/PEFT execution, DPO/PPO/GRPO execution, logit or sequence distillation execution, MoE, multimodality, distributed training, mixed precision, DeepSpeed, quantization, serving, WebUI, automatic dataset collection, hub downloads, and external benchmark claims.</p>
+<p>See <a href="composable-seams.html">component and artifact seams</a> and <a href="evaluation-and-reproducibility.html">evaluation and reproducibility rules</a>.</p></div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h3>License &amp; data terms</h3>
+        <div class="prose" style="padding-top:0"><p>Original code and documentation are MIT-licensed. Bundled original fixture texts are CC0-dedicated as recorded in their <a href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/data/PROVENANCE.md">provenance</a>. Third-party components, datasets, base models, and generated outputs retain separate licenses and usage terms.</p></div>
+      </div>
+      <div class="card">
+        <h3>Original work, not a MiniMind fork</h3>
+        <p>MiniMind supplied conceptual inspiration only. The inspected fork was <a href="https://github.com/simajinghua/minimind">simajinghua/minimind</a> at commit <code>04b56ea86c48411c7c83914cd2a81a1f7a5ad522</code> (canonical parent <a href="https://github.com/jingyaogong/minimind">jingyaogong/minimind</a>). No MiniMind source code, weights, datasets, templates, images, or brand assets are copied, vendored, or redistributed. See <a href="https://github.com/kevincouton/composable-slm-kit/blob/main/NOTICE">NOTICE</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="development">
+    <div class="section-head">
+      <h2>Development &amp; offline release gate</h2>
+      <p class="sub">Every claim of &ldquo;proven&rdquo; is gated by executable tests, socket-denied runs, and recorded evidence — not prose.</p>
+    </div>
+    <div class="prose" style="padding-top:0"><p>The local gate below was observed on Linux with <code>unshare -n</code>. Dependencies must be installed before entering the network-isolated commands. CI instead loads <code>tests/sitecustomize.py</code> through <code>PYTHONPATH</code> so every Python test process actively denies sockets; CI does not require <code>unshare</code>.</p>
+<div class="codeblock"><div class="codebar"><span>shell</span><button type="button" class="copy-btn" data-copy>Copy</button></div><pre><code>python scripts/quality_gate.py
+unshare -n env OMP_NUM_THREADS=<span class="tok-n">2</span> PYTHONPATH=<span class="tok-s">"$PWD/tests"</span> python -m unittest discover -s tests -v
+unshare -n env OMP_NUM_THREADS=<span class="tok-n">2</span> PYTHONPATH=<span class="tok-s">"$PWD/tests"</span> python -m unittest discover -s implementations/scratch-toy-dialog/tests -v
+PYTHON=<span class="tok-s">"$(command -v python)"</span> bash implementations/scratch-toy-dialog/scripts/smoke.sh</code></pre></div>
+<p><a href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/QUALITY.md">Quality rules</a> govern status transitions and proof. GitHub Actions runs the standard-library repository suite on Python 3.12 and the PyTorch reference suite separately. The repository smoke integration is skipped in the zero-dependency job when PyTorch is absent and is exercised by the reference job.</p></div>
+    <div class="related">
+      <a class="btn" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/QUALITY.md">Implementation quality rules</a>
+      <a class="btn" href="https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/README.md">Implementation matrix</a>
+      <a class="btn" href="evidence.html">Observed PERF.md record</a>
+    </div>
+  </section>
+
+  <section id="deep-dives">
+    <div class="section-head">
+      <h2>Full guides &amp; reference documents</h2>
+      <p class="sub">Rendered directly from the repository&rsquo;s Markdown sources, with original files linked on GitHub.</p>
+    </div>
+    <div class="grid g3">
+      <div class="card"><h3><a href="problem-discovery.html">Decision guide</a></h3><p>When to adopt instead of train, which stage fits, and binding constraints.</p></div><div class="card"><h3><a href="composable-seams.html">Composable seams &amp; contracts</a></h3><p>Layer boundary questions, JSONL schemas, tokenizer fingerprints, and lineage.</p></div><div class="card"><h3><a href="evaluation-and-reproducibility.html">Evaluation &amp; reproducibility</a></h3><p>Token-weighted loss, offline socket guards, and what smoke runs actually prove.</p></div><div class="card"><h3><a href="reference.html">Reference setup &amp; CLI</a></h3><p>Install pinned CPU dependencies and run pretrain, SFT, evaluate, and generate.</p></div><div class="card"><h3><a href="evidence.html">Observed smoke evidence</a></h3><p>Recorded environment, exact commands, runtimes, and toy-fixture metrics.</p></div>
+    </div>
+  </section>
+
+</main>
+<footer class="site">
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/kevincouton/composable-slm-kit">GitHub: kevincouton/composable-slm-kit</a>
+      <a href="https://github.com/kevincouton/composable-slm-kit/blob/main/LICENSE">MIT License</a>
+      <a href="https://github.com/kevincouton/composable-slm-kit/blob/main/NOTICE">NOTICE</a>
+      <a href="llms.txt">llms.txt</a>
+      <a href="sitemap.xml">sitemap.xml</a>
+      <a href="https://kevincouton.github.io/">More projects by Kevin Couton &rarr;</a>
+    </div>
+    <div class="links"><a href="problem-discovery.html">Decision guide</a><a href="composable-seams.html">Composable seams &amp; contracts</a><a href="evaluation-and-reproducibility.html">Evaluation &amp; reproducibility</a><a href="reference.html">Reference setup &amp; CLI</a><a href="evidence.html">Observed smoke evidence</a></div>
+    <p>Original code and documentation under MIT; bundled synthetic fixtures CC0-dedicated. This site is generated offline from repository README, docs, catalog, and blueprint manifests by <a href="https://github.com/kevincouton/composable-slm-kit/blob/main/scripts/build_site.py"><code>scripts/build_site.py</code></a>. No tracking, no external scripts or fonts.</p>
+  </div>
+</footer>
+<script>
+(function () {
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-copy]');
+    if (!btn) return;
+    var block = btn.closest('.codeblock');
+    var code = block && block.querySelector('code');
+    if (!code || !navigator.clipboard) return;
+    navigator.clipboard.writeText(code.textContent).then(function () {
+      var old = btn.textContent;
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = old; }, 1500);
+    }).catch(function () {});
+  });
+
+  var search = document.getElementById('catalog-q');
+  var layer = document.getElementById('catalog-layer');
+  if (search && layer) {
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.comp-card'));
+    var count = document.getElementById('catalog-count');
+    var empty = document.getElementById('catalog-empty');
+    var apply = function () {
+      var q = search.value.trim().toLowerCase();
+      var l = layer.value;
+      var shown = 0;
+      cards.forEach(function (card) {
+        var okLayer = !l || card.getAttribute('data-layer') === l;
+        var hay = (card.textContent + ' ' + (card.getAttribute('data-pairings') || '')).toLowerCase();
+        var okQ = !q || hay.indexOf(q) !== -1;
+        var vis = okLayer && okQ;
+        card.style.display = vis ? '' : 'none';
+        if (vis) shown++;
+      });
+      count.textContent = 'Showing ' + shown + ' of ' + cards.length + ' catalog components';
+      empty.style.display = shown === 0 ? 'block' : 'none';
+    };
+    search.addEventListener('input', apply);
+    layer.addEventListener('change', apply);
+    apply();
+  }
+})();
+</script>
+</body>
+</html>
