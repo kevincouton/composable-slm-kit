@@ -18,23 +18,23 @@ from tools import generate_site
 
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMIT = "8c1b613449531d912c27053d2cb0d81f78bc9ad5"
-BINARY_SHA256 = "481e994ad8c356bd31a424a534ae240443ee20c763635e119ddba4280fb62ce9"
+COMMIT = "f2ae1241a77feb9552f008bdde0205b69a4cdda7"
+BINARY_SHA256 = "d3ac9afb51eccadb549bd2e575b93a2f257d8de044915f07c85d1c940bf750d3"
 VALID_PERF = f"""# Observed evidence
 
-Date: 2026-12-28. Toy mechanics only.
+Date: 2026-12-29. Toy mechanics only.
 Inline decoy commit `{"a" * 40}` and binary `{"b" * 64}` are not labels.
 - **Benchmark source commit:** `{COMMIT}` (`fixture commit`). Clean worktree.
 - **Release binary SHA-256:** `{BINARY_SHA256}`.
 
 | Measurement | Observed | Target | Result |
 | --- | ---: | ---: | --- |
-| Canonical run median | 3.03 s | ≤5 s | pass |
-| Four-token generation median | 0.065 s | ≤0.100 s | pass |
-| Worst canonical-run RSS | 16.77 MiB | ≤64 MiB | pass |
-| Release binary | 4,894,256 bytes (4.67 MiB) | ≤32 MiB | pass |
+| Canonical run median | 2.58 s | ≤5 s | pass |
+| Four-token generation median | 0.05 s | ≤0.100 s | pass |
+| Worst canonical-run RSS | 16.86 MiB | ≤64 MiB | pass |
+| Release binary | 4,928,120 bytes (4.70 MiB) | ≤32 MiB | pass |
 | Direct runtime crates | 5 | ≤8 | pass |
-| Non-test Rust LOC | 2,726 | ≤1,000 | **miss** |
+| Non-test Rust LOC | 2,729 | ≤1,000 | **miss** |
 """
 
 
@@ -154,7 +154,7 @@ class SiteDataTests(unittest.TestCase):
         evidence = data["blueprints"][0]["evidence"]
         self.assertEqual(evidence["benchmark_source_commit"], COMMIT)
         self.assertEqual(evidence["release_binary_sha256"], BINARY_SHA256)
-        self.assertEqual(evidence["recorded_date"], "2026-12-28")
+        self.assertEqual(evidence["recorded_date"], "2026-12-29")
         self.assertEqual(
             evidence["document"],
             "implementations/scratch-toy-dialog/docs/PERF.md",
@@ -162,12 +162,12 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(
             evidence["measurements"],
             {
-                "canonical_run_median_seconds": 3.03,
-                "four_token_generation_median_seconds": 0.065,
-                "worst_canonical_run_rss_mib": 16.77,
-                "release_binary_bytes": 4894256,
+                "canonical_run_median_seconds": 2.58,
+                "four_token_generation_median_seconds": 0.05,
+                "worst_canonical_run_rss_mib": 16.86,
+                "release_binary_bytes": 4928120,
                 "direct_runtime_crates": 5,
-                "non_test_rust_loc": 2726,
+                "non_test_rust_loc": 2729,
             },
         )
 
@@ -204,13 +204,13 @@ class SiteDataTests(unittest.TestCase):
             ),
             "invalid binary": VALID_PERF.replace(BINARY_SHA256, "z" * 64),
             "missing measurement": VALID_PERF.replace(
-                "| Canonical run median | 3.03 s | ≤5 s | pass |\n", ""
+                "| Canonical run median | 2.58 s | ≤5 s | pass |\n", ""
             ),
             "malformed measurement": VALID_PERF.replace(
-                "| Release binary | 4,894,256 bytes", "| Release binary | many bytes"
+                "| Release binary | 4,928,120 bytes", "| Release binary | many bytes"
             ),
             "malformed comma grouping": VALID_PERF.replace(
-                "4,894,256 bytes", "4,89,4,256 bytes"
+                "4,928,120 bytes", "4,89,4,256 bytes"
             ),
         }
         for name, perf in cases.items():
@@ -412,8 +412,8 @@ class StaticPageTests(unittest.TestCase):
         page_text = " ".join(self.parser.text)
         for heading in ("Repository tests", "Native reference tests", "Smoke timings"):
             self.assertIn(heading, page_text)
-        self.assertIn("52", page_text)
-        self.assertIn("46", page_text)
+        self.assertIn("87", page_text)
+        self.assertIn("50", page_text)
         self.assertIn("mechanics", page_text)
         self.assertIn("not model quality", page_text)
         self.assertIn("evidence.benchmark_source_commit", self.script)
@@ -564,7 +564,7 @@ class StaticPageTests(unittest.TestCase):
         expression = """({
             status: blueprintStatus({id: 'jepa-encoder', implementation_status: 'planned', evidence: null}),
             source: evidenceSourceUrl({
-                benchmark_source_commit: '8c1b613449531d912c27053d2cb0d81f78bc9ad5',
+                benchmark_source_commit: 'f2ae1241a77feb9552f008bdde0205b69a4cdda7',
                 document: 'implementations/scratch-toy-dialog/docs/PERF.md'
             })
         })"""
@@ -572,7 +572,7 @@ class StaticPageTests(unittest.TestCase):
             self.run_javascript(expression),
             {
                 "status": "Planned · decision only · no observed evidence",
-                "source": "https://github.com/kevincouton/composable-slm-kit/blob/8c1b613449531d912c27053d2cb0d81f78bc9ad5/implementations/scratch-toy-dialog/docs/PERF.md",
+                "source": "https://github.com/kevincouton/composable-slm-kit/blob/f2ae1241a77feb9552f008bdde0205b69a4cdda7/implementations/scratch-toy-dialog/docs/PERF.md",
             },
         )
 

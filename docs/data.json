@@ -7,18 +7,18 @@
         "Toy results labeled as smoke evidence rather than model-quality evidence."
       ],
       "evidence": {
-        "benchmark_source_commit": "8c1b613449531d912c27053d2cb0d81f78bc9ad5",
+        "benchmark_source_commit": "f2ae1241a77feb9552f008bdde0205b69a4cdda7",
         "document": "implementations/scratch-toy-dialog/docs/PERF.md",
         "measurements": {
-          "canonical_run_median_seconds": 3.03,
+          "canonical_run_median_seconds": 2.58,
           "direct_runtime_crates": 5,
-          "four_token_generation_median_seconds": 0.065,
-          "non_test_rust_loc": 2726,
-          "release_binary_bytes": 4894256,
-          "worst_canonical_run_rss_mib": 16.77
+          "four_token_generation_median_seconds": 0.05,
+          "non_test_rust_loc": 2729,
+          "release_binary_bytes": 4928120,
+          "worst_canonical_run_rss_mib": 16.86
         },
-        "recorded_date": "2026-12-28",
-        "release_binary_sha256": "481e994ad8c356bd31a424a534ae240443ee20c763635e119ddba4280fb62ce9"
+        "recorded_date": "2026-12-29",
+        "release_binary_sha256": "d3ac9afb51eccadb549bd2e575b93a2f257d8de044915f07c85d1c940bf750d3"
       },
       "hardware_assumptions": [
         "A CPU is sufficient for the planned tiny reference smoke run."
