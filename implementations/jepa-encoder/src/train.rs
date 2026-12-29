@@ -1,5 +1,6 @@
 use crate::{
-    Error, Result,
+    Config, Error, Result,
+    data::Split,
     model::Jepa,
     model::ensure_finite,
     model::{Encoder, TargetEncoder},
@@ -17,6 +18,102 @@ pub fn mse(prediction: &Tensor, detached_target: &Tensor) -> Result<Tensor> {
     let loss = prediction.sub(detached_target)?.sqr()?.mean_all()?;
     ensure_finite(&loss, "MSE")?;
     Ok(loss)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LossRecord {
+    pub step: usize,
+    pub loss: f32,
+    pub gradient_norm: f64,
+}
+
+pub fn batch_loss(model: &Jepa, batch: &[crate::data::JepaRecord]) -> Result<Tensor> {
+    let mut losses = Vec::new();
+    for record in batch {
+        let pass = model.forward_record(record)?;
+        for (prediction, target) in pass.predictions.iter().zip(&pass.targets) {
+            losses.push(mse(prediction, target)?);
+        }
+    }
+    if losses.is_empty() {
+        return Err(Error::new("batch contains no target spans"));
+    }
+    let loss = Tensor::stack(&losses, 0)?.mean_all()?;
+    ensure_finite(&loss, "batch loss")?;
+    Ok(loss)
+}
+
+struct ShuffleRng(u64);
+
+impl ShuffleRng {
+    const fn new(seed: u64) -> Self {
+        Self(seed)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
+        let mut value = self.0;
+        value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+        value ^ (value >> 31)
+    }
+}
+
+pub fn train(
+    model: &mut Jepa,
+    records: &[crate::data::JepaRecord],
+    config: Config,
+) -> Result<Vec<LossRecord>> {
+    config.validate()?;
+    let training = records
+        .iter()
+        .filter(|record| record.split == Split::Train)
+        .collect::<Vec<_>>();
+    if training.is_empty() {
+        return Err(Error::new("training requires at least one train record"));
+    }
+    let mut optimizer = AdamW::new(model, config.learning_rate)?;
+    let mut rng = ShuffleRng::new(config.seed);
+    let mut losses = Vec::with_capacity(config.optimizer_steps);
+    while losses.len() < config.optimizer_steps {
+        let mut order = (0..training.len()).collect::<Vec<_>>();
+        for index in (1..order.len()).rev() {
+            let selected = (rng.next_u64() % (index as u64 + 1)) as usize;
+            order.swap(index, selected);
+        }
+        let epoch = order
+            .into_iter()
+            .map(|index| training[index].clone())
+            .collect::<Vec<_>>();
+        for batch in epoch.chunks(config.batch_size) {
+            if losses.len() == config.optimizer_steps {
+                break;
+            }
+            let loss = batch_loss(model, batch)?;
+            let loss_value = loss.to_scalar::<f32>()?;
+            let backward = loss.backward()?;
+            let gradients = model
+                .named_parameters()
+                .into_iter()
+                .map(|(name, parameter)| {
+                    let gradient = backward
+                        .get(parameter.as_tensor())
+                        .ok_or_else(|| Error::new(format!("missing gradient for {name}")))?
+                        .detach();
+                    ensure_finite(&gradient, &format!("gradient for {name}"))?;
+                    Ok((name, gradient))
+                })
+                .collect::<Result<BTreeMap<_, _>>>()?;
+            let gradient_norm = optimizer.step(model, &gradients, config.gradient_clip)?;
+            update_target(&model.context, &mut model.target, config.ema)?;
+            losses.push(LossRecord {
+                step: losses.len() + 1,
+                loss: loss_value,
+                gradient_norm,
+            });
+        }
+    }
+    Ok(losses)
 }
 
 pub fn update_target(context: &Encoder, target: &mut TargetEncoder, ema: f64) -> Result<()> {

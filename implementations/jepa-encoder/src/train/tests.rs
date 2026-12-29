@@ -1,4 +1,4 @@
-use super::{AdamW, global_norm_and_scale, mse, update_target};
+use super::{AdamW, batch_loss, global_norm_and_scale, mse, train, update_target};
 use crate::{
     Config,
     data::{JepaRecord, Span, Split},
@@ -62,6 +62,10 @@ fn train_record() -> JepaRecord {
     }
 }
 
+fn bundled_jepa() -> Vec<JepaRecord> {
+    crate::data::load_bundled().unwrap().0
+}
+
 fn tensor_map(target: &TargetEncoder) -> BTreeMap<String, Tensor> {
     target.named_tensors()
 }
@@ -115,4 +119,85 @@ fn global_gradient_clip_has_known_answer() {
     let (norm, scale) = global_norm_and_scale(&gradients, 1.0).unwrap();
     assert_eq!(norm, 5.0);
     assert!((scale - 1.0 / (5.0 + 1e-6) as f32).abs() < 1e-8);
+}
+
+#[test]
+fn holdout_bytes_cannot_change_training() {
+    let mut records = bundled_jepa();
+    let config = Config::canonical().with_steps(2).unwrap();
+    let mut first = Jepa::new(config).unwrap();
+    let baseline = train(&mut first, &records, config).unwrap();
+    records.last_mut().unwrap().text = "A wholly changed holdout record.".into();
+    records.last_mut().unwrap().context_spans = vec![Span { start: 2, end: 8 }];
+    records.last_mut().unwrap().target_spans = vec![Span { start: 13, end: 19 }];
+    let mut second = Jepa::new(config).unwrap();
+    let changed = train(&mut second, &records, config).unwrap();
+    assert_eq!(baseline, changed);
+}
+
+#[test]
+fn canonical_training_has_32_finite_ordered_records() {
+    let mut model = Jepa::new(Config::canonical()).unwrap();
+    let losses = train(&mut model, &bundled_jepa(), Config::canonical()).unwrap();
+    assert_eq!(losses.len(), 32);
+    assert_eq!(losses.first().unwrap().step, 1);
+    assert_eq!(losses.last().unwrap().step, 32);
+    assert!(
+        losses
+            .iter()
+            .all(|x| { x.loss.is_finite() && x.loss >= 0.0 && x.gradient_norm.is_finite() })
+    );
+}
+
+#[test]
+fn batch_loss_means_targets_not_records() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let first = JepaRecord {
+        text: "Red and blue make purple.".into(),
+        context_spans: vec![Span { start: 0, end: 3 }, Span { start: 8, end: 12 }],
+        target_spans: vec![Span { start: 13, end: 17 }, Span { start: 18, end: 24 }],
+        split: Split::Train,
+    };
+    let second = train_record();
+    let pass_a = model.forward_record(&first).unwrap();
+    let pass_b = model.forward_record(&second).unwrap();
+    let mut expected = 0.0;
+    for pass in [&pass_a, &pass_b] {
+        for (prediction, target) in pass.predictions.iter().zip(&pass.targets) {
+            expected += mse(prediction, target).unwrap().to_scalar::<f32>().unwrap();
+        }
+    }
+    expected /= 3.0;
+    let actual = batch_loss(&model, &[first, second])
+        .unwrap()
+        .to_scalar::<f32>()
+        .unwrap();
+    assert!((actual - expected).abs() < 1e-7);
+}
+
+#[test]
+fn nan_parameter_is_a_training_error() {
+    let config = Config::canonical().with_steps(1).unwrap();
+    let mut model = Jepa::new(config).unwrap();
+    let parameter = model
+        .context
+        .named_parameters()
+        .remove("token_embedding")
+        .unwrap();
+    parameter
+        .set(
+            &Tensor::from_vec(
+                vec![f32::NAN; parameter.elem_count()],
+                parameter.shape().clone(),
+                &Device::Cpu,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    assert!(
+        train(&mut model, &bundled_jepa(), config)
+            .unwrap_err()
+            .to_string()
+            .contains("non-finite")
+    );
 }
