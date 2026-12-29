@@ -61,11 +61,11 @@ def parse_time(captured: bytes) -> tuple[float, int]:
     """Extract wall time and maximum RSS from GNU time -v output."""
     text = captured.decode("utf-8")
     elapsed = re.search(
-        r"^Elapsed \(wall clock\) time \(h:mm:ss or m:ss\):\s*(\S+)\s*$",
+        r"^[ \t]*Elapsed \(wall clock\) time \(h:mm:ss or m:ss\):\s*(\S+)\s*$",
         text,
         re.MULTILINE,
     )
-    rss = re.search(r"^Maximum resident set size \(kbytes\):\s*(\d+)\s*$", text, re.MULTILINE)
+    rss = re.search(r"^[ \t]*Maximum resident set size \(kbytes\):\s*(\d+)\s*$", text, re.MULTILINE)
     if elapsed is None or rss is None:
         raise ValueError("GNU time output is missing elapsed time or maximum RSS")
     return parse_elapsed(elapsed.group(1)), int(rss.group(1))

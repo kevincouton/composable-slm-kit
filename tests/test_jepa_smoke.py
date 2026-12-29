@@ -71,6 +71,44 @@ class JepaBenchmarkContractTests(unittest.TestCase):
         )
         self.assertEqual(module.parse_time(captured), (1.25, 17000))
 
+    def test_parse_time_accepts_actual_tab_indented_gnu_time_output(self) -> None:
+        captured = (
+            b"\tElapsed (wall clock) time (h:mm:ss or m:ss): 0:00.27\n"
+            b"\tMaximum resident set size (kbytes): 5260\n"
+        )
+        self.assertEqual(module.parse_time(captured), (0.27, 5260))
+
+    def test_parse_time_rejects_missing_or_malformed_measurements(self) -> None:
+        cases = (
+            (
+                "missing RSS",
+                b"Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.25\n",
+            ),
+            (
+                "missing elapsed",
+                b"Maximum resident set size (kbytes): 17000\n",
+            ),
+            (
+                "malformed elapsed",
+                b"Elapsed (wall clock) time (h:mm:ss or m:ss): not-a-time\n"
+                b"Maximum resident set size (kbytes): 17000\n",
+            ),
+            (
+                "malformed RSS",
+                b"Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.25\n"
+                b"Maximum resident set size (kbytes): not-a-number\n",
+            ),
+            (
+                "out-of-range elapsed",
+                b"Elapsed (wall clock) time (h:mm:ss or m:ss): 0:61.00\n"
+                b"Maximum resident set size (kbytes): 17000\n",
+            ),
+        )
+        for label, captured in cases:
+            with self.subTest(measurement=label):
+                with self.assertRaises(ValueError):
+                    module.parse_time(captured)
+
     def test_metric_specification_has_only_five_applicable_budgets(self) -> None:
         labels = [metric["label"] for metric in module.METRICS]
         self.assertEqual(len(labels), 5)
