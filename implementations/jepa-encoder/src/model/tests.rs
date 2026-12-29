@@ -1,5 +1,8 @@
-use super::{Encoder, OwnedRng};
-use crate::data::Span;
+use super::{Encoder, Jepa, OwnedRng, Predictor};
+use crate::{
+    Config,
+    data::{JepaRecord, Span, Split},
+};
 use candle_core::{DType, Device, Tensor};
 
 #[test]
@@ -144,4 +147,273 @@ fn linear_applies_row_major_weight_and_bias() {
             .unwrap(),
         vec![5.5, 10.5]
     );
+}
+
+#[test]
+fn target_position_and_context_change_predictions() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let context = Tensor::from_vec(vec![0.1_f32; 8], 8, &Device::Cpu).unwrap();
+    let other = Tensor::from_vec(vec![0.2_f32; 8], 8, &Device::Cpu).unwrap();
+    let first = model
+        .predictor
+        .forward(&context, Span { start: 2, end: 5 }, 4)
+        .unwrap();
+    let shifted = model
+        .predictor
+        .forward(&context, Span { start: 4, end: 7 }, 4)
+        .unwrap();
+    let changed = model
+        .predictor
+        .forward(&other, Span { start: 2, end: 5 }, 4)
+        .unwrap();
+    assert_ne!(
+        first.to_vec1::<f32>().unwrap(),
+        shifted.to_vec1::<f32>().unwrap()
+    );
+    assert_ne!(
+        first.to_vec1::<f32>().unwrap(),
+        changed.to_vec1::<f32>().unwrap()
+    );
+}
+
+#[test]
+fn predictor_conditioning_has_an_independent_known_answer() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let parameters = model.named_parameters();
+    let context = (0..8)
+        .map(|index| (index as f32 - 3.5) / 10.0)
+        .collect::<Vec<_>>();
+    let target = Span { start: 2, end: 5 };
+    let context_length = 7;
+    let actual = model
+        .predictor
+        .forward(
+            &Tensor::from_vec(context.clone(), 8, &Device::Cpu).unwrap(),
+            target,
+            context_length,
+        )
+        .unwrap()
+        .to_vec1::<f32>()
+        .unwrap();
+    let input = context
+        .into_iter()
+        .chain([2.0 / 96.0, 5.0 / 96.0, 3.0 / 96.0, 7.0 / 96.0])
+        .collect::<Vec<_>>();
+    let hidden_weight = parameters["predictor.hidden_weight"]
+        .as_tensor()
+        .to_vec2::<f32>()
+        .unwrap();
+    let hidden_bias = parameters["predictor.hidden_bias"]
+        .as_tensor()
+        .to_vec1::<f32>()
+        .unwrap();
+    let output_weight = parameters["predictor.output_weight"]
+        .as_tensor()
+        .to_vec2::<f32>()
+        .unwrap();
+    let output_bias = parameters["predictor.output_bias"]
+        .as_tensor()
+        .to_vec1::<f32>()
+        .unwrap();
+    let hidden = (0..8)
+        .map(|row| {
+            (hidden_bias[row]
+                + (0..12)
+                    .map(|column| input[column] * hidden_weight[row][column])
+                    .sum::<f32>())
+            .tanh()
+        })
+        .collect::<Vec<_>>();
+    let expected = (0..8)
+        .map(|row| {
+            output_bias[row]
+                + (0..8)
+                    .map(|column| hidden[column] * output_weight[row][column])
+                    .sum::<f32>()
+        })
+        .collect::<Vec<_>>();
+    for (actual, expected) in actual.iter().zip(expected) {
+        assert!((actual - expected).abs() <= 1e-6, "{actual} != {expected}");
+    }
+}
+
+#[test]
+fn predictor_requires_an_eight_element_vector_context() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    for context in [
+        Tensor::from_vec(vec![0.1; 7], 7, &Device::Cpu).unwrap(),
+        Tensor::from_vec(vec![0.1; 8], (1, 8), &Device::Cpu).unwrap(),
+        Tensor::from_vec(vec![0.1; 16], (2, 8), &Device::Cpu).unwrap(),
+    ] {
+        assert!(
+            model
+                .predictor
+                .forward(&context, Span { start: 2, end: 5 }, 4)
+                .is_err(),
+            "accepted context shape {:?}",
+            context.dims()
+        );
+    }
+}
+
+#[test]
+fn target_starts_identical_and_combined_counts_are_exact() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let trainable = model.named_parameters();
+    assert_eq!(
+        trainable
+            .values()
+            .map(|value| value.elem_count())
+            .sum::<usize>(),
+        3_096
+    );
+    assert_eq!(trainable.len(), 8);
+    assert_eq!(
+        trainable.keys().map(String::as_str).collect::<Vec<_>>(),
+        vec![
+            "context.position_embedding",
+            "context.projection_bias",
+            "context.projection_weight",
+            "context.token_embedding",
+            "predictor.hidden_bias",
+            "predictor.hidden_weight",
+            "predictor.output_bias",
+            "predictor.output_weight",
+        ]
+    );
+    assert_eq!(
+        trainable
+            .iter()
+            .filter(|(name, _)| name.starts_with("predictor."))
+            .map(|(_, value)| value.elem_count())
+            .sum::<usize>(),
+        176
+    );
+    let target = model.target.named_tensors();
+    assert_eq!(target.len(), 4);
+    assert_eq!(
+        trainable
+            .values()
+            .map(|value| value.elem_count())
+            .sum::<usize>()
+            + target.values().map(Tensor::elem_count).sum::<usize>(),
+        6_016
+    );
+    for (name, target) in target {
+        let context_name = name.strip_prefix("target.").unwrap();
+        assert_eq!(
+            target.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
+            model.context.named_parameters()[context_name]
+                .as_tensor()
+                .flatten_all()
+                .unwrap()
+                .to_vec1::<f32>()
+                .unwrap()
+        );
+    }
+}
+
+#[test]
+fn jepa_initialization_uses_one_owned_repeatable_stream() {
+    let mut rng = OwnedRng::new(13);
+    let context = Encoder::new(&mut rng).unwrap();
+    let predictor = Predictor::new(&mut rng).unwrap();
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let parameters = model.named_parameters();
+    for (name, parameter) in context.named_parameters() {
+        assert_eq!(
+            parameters[&format!("context.{name}")]
+                .flatten_all()
+                .unwrap()
+                .to_vec1::<f32>()
+                .unwrap(),
+            parameter.flatten_all().unwrap().to_vec1::<f32>().unwrap()
+        );
+    }
+    for (name, parameter) in predictor.named_parameters() {
+        assert_eq!(
+            parameters[&format!("predictor.{name}")]
+                .flatten_all()
+                .unwrap()
+                .to_vec1::<f32>()
+                .unwrap(),
+            parameter.flatten_all().unwrap().to_vec1::<f32>().unwrap()
+        );
+    }
+    let repeated = Jepa::new(Config::canonical()).unwrap();
+    for (name, parameter) in parameters {
+        assert_eq!(
+            parameter.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
+            repeated.named_parameters()[&name]
+                .flatten_all()
+                .unwrap()
+                .to_vec1::<f32>()
+                .unwrap()
+        );
+    }
+}
+
+fn forward_record_fixture() -> JepaRecord {
+    JepaRecord {
+        text: "abcdefgh".into(),
+        context_spans: vec![Span { start: 0, end: 1 }, Span { start: 2, end: 4 }],
+        target_spans: vec![Span { start: 4, end: 6 }, Span { start: 6, end: 8 }],
+        split: Split::Train,
+    }
+}
+
+#[test]
+fn forward_record_mean_pools_contexts_and_sums_byte_lengths() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let record = forward_record_fixture();
+    let pass = model.forward_record(&record).unwrap();
+    let first = model
+        .context
+        .encode(&record.text, record.context_spans[0])
+        .unwrap();
+    let second = model
+        .context
+        .encode(&record.text, record.context_spans[1])
+        .unwrap();
+    let expected_context = ((first + second).unwrap() / 2.0).unwrap();
+    assert_eq!(
+        pass.context.to_vec1::<f32>().unwrap(),
+        expected_context.to_vec1::<f32>().unwrap()
+    );
+    assert_eq!(pass.predictions.len(), 2);
+    assert_eq!(pass.targets.len(), 2);
+    for (index, target) in record.target_spans.iter().enumerate() {
+        let expected_prediction = model
+            .predictor
+            .forward(&expected_context, *target, 3)
+            .unwrap();
+        let expected_target = model.target.encode(&record.text, *target).unwrap();
+        assert_eq!(
+            pass.predictions[index].to_vec1::<f32>().unwrap(),
+            expected_prediction.to_vec1::<f32>().unwrap()
+        );
+        assert_eq!(
+            pass.targets[index].to_vec1::<f32>().unwrap(),
+            expected_target.to_vec1::<f32>().unwrap()
+        );
+    }
+}
+
+#[test]
+fn forward_record_does_not_backpropagate_into_target_parameters() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let pass = model.forward_record(&forward_record_fixture()).unwrap();
+    let loss = (&pass.predictions[0] - &pass.targets[0])
+        .unwrap()
+        .sqr()
+        .unwrap()
+        .mean_all()
+        .unwrap();
+    let backward = loss.backward().unwrap();
+    for (name, target) in model.target.named_tensors() {
+        assert!(
+            backward.get(&target).is_none(),
+            "{name} received a gradient"
+        );
+    }
 }
