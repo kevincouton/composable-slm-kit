@@ -1,9 +1,189 @@
 use crate::{
     Error, Result,
-    data::{JepaRecord, Split},
+    data::{JepaRecord, RetrievalRecord, RetrievalSplit, Split, validate_partitions},
     model::Jepa,
 };
 use std::collections::BTreeSet;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabeledEmbedding {
+    pub id: String,
+    pub label: String,
+    pub embedding: Vec<f32>,
+}
+
+pub fn cosine(left: &[f32], right: &[f32]) -> Result<f32> {
+    if left.is_empty() || left.len() != right.len() {
+        return Err(Error::new(
+            "cosine operands must be nonempty and have equal dimensions",
+        ));
+    }
+    if left.iter().chain(right).any(|value| !value.is_finite()) {
+        return Err(Error::new("cosine operands must be finite"));
+    }
+    let dot = left
+        .iter()
+        .zip(right)
+        .map(|(left, right)| f64::from(*left) * f64::from(*right))
+        .sum::<f64>();
+    let left_norm = left
+        .iter()
+        .map(|value| {
+            let value = f64::from(*value);
+            value * value
+        })
+        .sum::<f64>()
+        .sqrt();
+    let right_norm = right
+        .iter()
+        .map(|value| {
+            let value = f64::from(*value);
+            value * value
+        })
+        .sum::<f64>()
+        .sqrt();
+    if left_norm == 0.0 || right_norm == 0.0 {
+        return Err(Error::new("cosine operands must have nonzero norms"));
+    }
+    let similarity = dot / (left_norm * right_norm);
+    if !similarity.is_finite() {
+        return Err(Error::new("cosine similarity must be finite"));
+    }
+    Ok(similarity as f32)
+}
+
+pub fn nearest<'a>(support: &'a [LabeledEmbedding], query: &[f32]) -> Result<&'a LabeledEmbedding> {
+    let mut best: Option<(&LabeledEmbedding, f32)> = None;
+    for candidate in support {
+        let score = cosine(&candidate.embedding, query)?;
+        if best.as_ref().is_none_or(|(_, current)| score > *current) {
+            best = Some((candidate, score));
+        }
+    }
+    Ok(best
+        .ok_or_else(|| Error::new("retrieval support is empty"))?
+        .0)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RetrievalReport {
+    pub query_count: usize,
+    pub correct_count: usize,
+    pub top1_accuracy: f64,
+}
+
+fn retrieval_embedding(model: &Jepa, record: &RetrievalRecord) -> Result<Vec<f32>> {
+    Ok(model
+        .context
+        .encode(&record.text, record.span)?
+        .detach()
+        .to_vec1::<f32>()?)
+}
+
+pub fn evaluate_retrieval(model: &Jepa, records: &[RetrievalRecord]) -> Result<RetrievalReport> {
+    validate_partitions(&[], records)?;
+    let support = records
+        .iter()
+        .filter(|record| record.split == RetrievalSplit::Support)
+        .map(|record| {
+            Ok(LabeledEmbedding {
+                id: record.text.clone(),
+                label: record.label.clone(),
+                embedding: retrieval_embedding(model, record)?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+
+    let mut query_count = 0;
+    let mut correct_count = 0;
+    for query in records
+        .iter()
+        .filter(|record| record.split == RetrievalSplit::Query)
+    {
+        let embedding = retrieval_embedding(model, query)?;
+        if nearest(&support, &embedding)?.label == query.label {
+            correct_count += 1;
+        }
+        query_count += 1;
+    }
+    Ok(RetrievalReport {
+        query_count,
+        correct_count,
+        top1_accuracy: correct_count as f64 / query_count as f64,
+    })
+}
+
+pub fn chance_accuracy(records: &[RetrievalRecord]) -> Result<f64> {
+    let labels = records
+        .iter()
+        .filter(|record| record.split == RetrievalSplit::Support)
+        .map(|record| record.label.as_str())
+        .collect::<BTreeSet<_>>();
+    if labels.is_empty() {
+        return Err(Error::new("chance accuracy requires support labels"));
+    }
+    Ok(1.0 / labels.len() as f64)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AcceptanceReport {
+    pub accepted: bool,
+    pub trained_vs_random: String,
+    pub trained_vs_chance: String,
+}
+
+fn comparison(trained: f64, baseline: f64) -> String {
+    if trained == baseline {
+        "equal"
+    } else if trained > baseline {
+        "higher"
+    } else {
+        "lower"
+    }
+    .into()
+}
+
+pub fn acceptance(trained: f64, random: f64, chance: f64) -> AcceptanceReport {
+    AcceptanceReport {
+        accepted: trained >= random && trained >= chance,
+        trained_vs_random: comparison(trained, random),
+        trained_vs_chance: comparison(trained, chance),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Evaluation {
+    pub holdout: HoldoutDiagnostics,
+    pub trained: RetrievalReport,
+    pub random: RetrievalReport,
+    pub chance: f64,
+    pub accepted: bool,
+    pub trained_vs_random: String,
+    pub trained_vs_chance: String,
+}
+
+pub fn evaluate(
+    initial: &Jepa,
+    trained: &Jepa,
+    jepa: &[JepaRecord],
+    retrieval: &[RetrievalRecord],
+) -> Result<Evaluation> {
+    validate_partitions(jepa, retrieval)?;
+    let holdout = evaluate_holdout(trained, jepa)?;
+    let random = evaluate_retrieval(initial, retrieval)?;
+    let trained_report = evaluate_retrieval(trained, retrieval)?;
+    let chance = chance_accuracy(retrieval)?;
+    let acceptance = acceptance(trained_report.top1_accuracy, random.top1_accuracy, chance);
+    Ok(Evaluation {
+        holdout,
+        trained: trained_report,
+        random,
+        chance,
+        accepted: acceptance.accepted,
+        trained_vs_random: acceptance.trained_vs_random,
+        trained_vs_chance: acceptance.trained_vs_chance,
+    })
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FamilyDiagnostics {
