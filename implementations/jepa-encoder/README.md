@@ -87,9 +87,10 @@ python3 scripts/benchmark.py
 
 The harness requires GNU time and refuses a dirty or changed HEAD. After the initial clean-HEAD
 check, it performs `CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline`
-and measures only the resulting canonical `target/release/jepa-encoder`; arbitrary supplied
-binaries are not accepted. It prints the exact commit and release-binary SHA-256/size before
-timing, then probes direct `unshare -n` once and one
+with a controlled `CARGO_TARGET_DIR`. It selects the actual `jepa-encoder` executable from
+Cargo JSON artifact messages rather than trusting a conventional output path, preserves rendered
+compiler diagnostics on failure, and rejects arbitrary supplied binaries. It prints the exact
+commit and selected release-binary SHA-256/size before timing, then probes direct `unshare -n` once and one
 `sudo -n unshare -n true` fallback if needed, and aborts before timing if neither works.
 It executes one warmup plus ten measured fresh 32-step runs with `OMP_NUM_THREADS=2` and
 `CARGO_BUILD_JOBS=2`. Raw evidence is retained under

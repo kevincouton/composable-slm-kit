@@ -1651,7 +1651,7 @@ for index in range(11):
         raise RuntimeError(f"canonical run {name} failed: {result.stderr.strip()}")
 ```
 
-After the clean-HEAD check, the harness itself runs `CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline` and measures only canonical `target/release/jepa-encoder`; no arbitrary binary argument is accepted. If direct namespace creation is denied, probe `sudo -n unshare -n true` once and use `sudo -n unshare`; if both fail, abort before timing. The harness records exact `git rev-parse HEAD`, clean-tree check result, binary SHA-256/size, `rustc --version`, OS/CPU, all 11 wall/RSS values, measured-only median/range, worst RSS, five direct crates from `tomllib`, and physical non-test Rust lines before each `#[cfg(test)]` boundary. It reads fixture digests/config/loss/collapse/retrieval from generated artifacts and emits every value into `performance.json` and `docs/PERF.md`; it never carries scratch generation metrics forward. The raw JSON keys are exactly `source_commit`, `release_binary_sha256`, `release_binary_bytes`, `warmup`, `measured`, `median_wall_seconds`, `worst_rss_mib`, `direct_runtime_crates`, and `non_test_rust_loc`, plus environment/fixtures/evaluation/artifact-size records.
+After the clean-HEAD check, the harness itself runs `CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline --message-format=json-render-diagnostics` with controlled `CARGO_TARGET_DIR`, removes inherited `CARGO_BUILD_TARGET`, and measures only the actual executable selected from Cargo JSON artifact messages; no arbitrary binary argument or conventional-path sentinel is trusted, and rendered diagnostics are retained on failure. If direct namespace creation is denied, probe `sudo -n unshare -n true` once and use `sudo -n unshare`; if both fail, abort before timing. The harness records exact `git rev-parse HEAD`, clean-tree check result, binary SHA-256/size, `rustc --version`, OS/CPU, all 11 wall/RSS values, measured-only median/range, worst RSS, five direct crates from `tomllib`, and physical non-test Rust lines before each `#[cfg(test)]` boundary. It reads fixture digests/config/loss/collapse/retrieval from generated artifacts and emits every value into `performance.json` and `docs/PERF.md`; it never carries scratch generation metrics forward. The raw JSON keys are exactly `source_commit`, `release_binary_sha256`, `release_binary_bytes`, `warmup`, `measured`, `median_wall_seconds`, `worst_rss_mib`, `direct_runtime_crates`, and `non_test_rust_loc`, plus environment/fixtures/evaluation/artifact-size records.
 
 README documents only `run`, `encode`, default `out`/32, strict errors, offline fetch/test commands, `JEPA_ENCODER_UNSHARE_SUDO=1`, artifact schema, no generation/resume, toy partition/protocol, and claim limits.
 
@@ -1980,7 +1980,7 @@ for run in [performance['warmup'], *performance['measured']]:
     assert run['exit_code'] == 0
     assert math.isfinite(run['wall_seconds']) and run['wall_seconds'] > 0
     assert type(run['maximum_rss_kib']) is int and run['maximum_rss_kib'] > 0
-binary = Path('target/release/jepa-encoder')
+binary = Path(performance['environment']['release_binary'])
 assert performance['release_binary_sha256'] == hashlib.sha256(binary.read_bytes()).hexdigest()
 assert performance['release_binary_bytes'] == binary.stat().st_size
 assert performance['median_wall_seconds'] <= 5.0
@@ -2196,7 +2196,12 @@ print(match.group(1))
 PY_SOURCE
 )"
 RAW_PERFORMANCE="/var/tmp/composable-slm-jepa-${BENCHMARK_SOURCE_COMMIT}/performance.json"
-BINARY="/root/composable-slm-kit/.worktrees/jepa-encoder/implementations/jepa-encoder/target/release/jepa-encoder"
+BINARY="$(python3 - "$RAW_PERFORMANCE" <<'PY_BINARY'
+import json
+import sys
+print(json.load(open(sys.argv[1]))['environment']['release_binary'])
+PY_BINARY
+)"
 test -f "$RAW_PERFORMANCE"
 test -x "$BINARY"
 RELEASE_WORK="$(mktemp -d /var/tmp/jepa-encoder-v0.2.0-package.XXXXXX)"

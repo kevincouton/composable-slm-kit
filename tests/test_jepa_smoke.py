@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import math
 import os
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -19,6 +21,42 @@ spec = spec_from_file_location("jepa_benchmark", BENCHMARK)
 module = module_from_spec(spec)
 assert spec is not None and spec.loader is not None
 spec.loader.exec_module(module)
+
+
+def performance_record() -> dict:
+    run = {
+        "exit_code": 0,
+        "wall_seconds": 0.42,
+        "maximum_rss_kib": 15616,
+        "stdout_sha256": "a" * 64,
+        "stderr_sha256": "b" * 64,
+    }
+    return {
+        "source_commit": "c" * 40,
+        "release_binary_sha256": "d" * 64,
+        "release_binary_bytes": 4_100_000,
+        "warmup": {"name": "warmup", **run},
+        "measured": [{"name": f"run-{index:02d}", **run} for index in range(1, 11)],
+        "median_wall_seconds": 0.42,
+        "worst_rss_mib": 15.25,
+        "direct_runtime_crates": [
+            "candle-core", "safetensors", "serde", "serde_json", "sha2",
+        ],
+        "non_test_rust_loc": 2106,
+        "environment": {"benchmark_started_utc": "2026-12-29T00:00:00+00:00"},
+        "fixtures": {},
+        "evaluation": {},
+        "artifact_sizes": {},
+    }
+
+
+def cargo_artifact(crate: Path, executable: Path) -> str:
+    return json.dumps({
+        "reason": "compiler-artifact",
+        "manifest_path": str(crate / "Cargo.toml"),
+        "target": {"name": "jepa-encoder", "kind": ["bin"]},
+        "executable": str(executable),
+    })
 
 
 class JepaBenchmarkContractTests(unittest.TestCase):
@@ -39,30 +77,7 @@ class JepaBenchmarkContractTests(unittest.TestCase):
         self.assertNotIn("Four-token generation median", labels)
 
     def test_actual_renderer_output_satisfies_site_parser_contract(self) -> None:
-        run = {
-            "exit_code": 0,
-            "wall_seconds": 0.42,
-            "maximum_rss_kib": 15616,
-            "stdout_sha256": "a" * 64,
-            "stderr_sha256": "b" * 64,
-        }
-        record = {
-            "source_commit": "c" * 40,
-            "release_binary_sha256": "d" * 64,
-            "release_binary_bytes": 4_100_000,
-            "warmup": {"name": "warmup", **run},
-            "measured": [{"name": f"run-{index:02d}", **run} for index in range(1, 11)],
-            "median_wall_seconds": 0.42,
-            "worst_rss_mib": 15.25,
-            "direct_runtime_crates": [
-                "candle-core", "safetensors", "serde", "serde_json", "sha2",
-            ],
-            "non_test_rust_loc": 2106,
-            "environment": {"benchmark_started_utc": "2026-12-29T00:00:00+00:00"},
-            "fixtures": {},
-            "evaluation": {},
-            "artifact_sizes": {},
-        }
+        record = performance_record()
         rendered = module.render_performance(
             record, Path("/var/tmp/composable-slm-jepa-" + "c" * 40)
         )
@@ -76,19 +91,107 @@ class JepaBenchmarkContractTests(unittest.TestCase):
         self.assertEqual(evidence["recorded_date"], "2026-12-29")
         self.assertEqual(evidence["outcomes"]["non_test_rust_loc"], "miss")
 
-    def test_release_build_is_canonical_locked_offline_and_thread_limited(self) -> None:
-        with mock.patch.object(module.subprocess, "run") as run:
-            binary = module.build_release_binary()
-        self.assertEqual(binary, (module.CRATE / "target/release/jepa-encoder").resolve())
+    def test_redirected_cargo_output_is_selected_and_stale_default_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            crate = Path(directory) / "crate"
+            stale = crate / "target/release/jepa-encoder"
+            actual = crate / "target/redirected-target/release/jepa-encoder"
+            stale.parent.mkdir(parents=True)
+            actual.parent.mkdir(parents=True)
+            stale.write_bytes(b"stale default-path sentinel")
+            actual.write_bytes(b"fresh executable selected from Cargo JSON")
+            stale.chmod(0o755)
+            actual.chmod(0o755)
+            completed = subprocess.CompletedProcess(
+                args=[], returncode=0, stdout=cargo_artifact(crate, actual) + "\n", stderr=""
+            )
+            with (
+                mock.patch.object(module, "CRATE", crate),
+                mock.patch.dict(
+                    module.os.environ,
+                    {
+                        "CARGO_TARGET_DIR": str(Path(directory) / "inherited-target"),
+                        "CARGO_BUILD_TARGET": "inherited-target-triple",
+                    },
+                ),
+                mock.patch.object(module.subprocess, "run", return_value=completed) as run,
+            ):
+                binary = module.build_release_binary()
+                selected_sha256 = module.sha256_file(binary)
+                actual_sha256 = module.sha256_file(actual)
+                stale_sha256 = module.sha256_file(stale)
+        self.assertEqual(binary, actual.resolve())
+        self.assertEqual(selected_sha256, actual_sha256)
+        self.assertNotEqual(selected_sha256, stale_sha256)
         arguments = run.call_args
         self.assertEqual(
             arguments.args[0],
-            ["cargo", "build", "--release", "--locked", "--offline"],
+            [
+                "cargo", "build", "--release", "--locked", "--offline",
+                "--message-format=json-render-diagnostics",
+            ],
         )
-        self.assertEqual(arguments.kwargs["cwd"], module.CRATE)
-        self.assertTrue(arguments.kwargs["check"])
-        self.assertEqual(arguments.kwargs["env"]["CARGO_BUILD_JOBS"], "2")
-        self.assertEqual(arguments.kwargs["env"]["OMP_NUM_THREADS"], "2")
+        self.assertEqual(arguments.kwargs["cwd"], crate)
+        self.assertFalse(arguments.kwargs["check"])
+        environment = arguments.kwargs["env"]
+        self.assertEqual(environment["CARGO_BUILD_JOBS"], "2")
+        self.assertEqual(environment["OMP_NUM_THREADS"], "2")
+        self.assertEqual(environment["CARGO_TARGET_DIR"], str((crate / "target").resolve()))
+        self.assertNotIn("CARGO_BUILD_TARGET", environment)
+
+    def test_release_build_failure_preserves_rendered_compiler_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            crate = Path(directory) / "crate"
+            message = {
+                "reason": "compiler-message",
+                "message": {"rendered": "error[E0000]: controlled compiler diagnostic"},
+            }
+            completed = subprocess.CompletedProcess(
+                args=[], returncode=101, stdout=json.dumps(message) + "\n",
+                stderr="cargo: controlled build failure",
+            )
+            with (
+                mock.patch.object(module, "CRATE", crate),
+                mock.patch.object(module.subprocess, "run", return_value=completed),
+            ):
+                with self.assertRaises(RuntimeError) as raised:
+                    module.build_release_binary()
+        diagnostic = str(raised.exception)
+        self.assertIn("exit 101", diagnostic)
+        self.assertIn("controlled build failure", diagnostic)
+        self.assertIn("controlled compiler diagnostic", diagnostic)
+
+    def test_renderer_and_parser_preserve_exact_budget_boundary_misses(self) -> None:
+        cases = (
+            (
+                "median_wall_seconds", "canonical_run_median_seconds",
+                math.nextafter(5.0, math.inf), 5.0,
+            ),
+            (
+                "worst_rss_mib", "worst_canonical_run_rss_mib",
+                (64 * 1024 + 1) / 1024, 64.0,
+            ),
+        )
+        for key, parsed_key, raw, budget in cases:
+            with self.subTest(measurement=key):
+                record = performance_record()
+                record[key] = raw
+                for run in [record["warmup"], *record["measured"]]:
+                    if key == "median_wall_seconds":
+                        run["wall_seconds"] = raw
+                    else:
+                        run["maximum_rss_kib"] = 64 * 1024 + 1
+                rendered = module.render_performance(
+                    record, Path("/var/tmp/composable-slm-jepa-" + "c" * 40)
+                )
+                evidence = generate_site.parse_perf(
+                    rendered,
+                    "implementations/jepa-encoder/docs/PERF.md",
+                    "jepa-encoder",
+                )
+                self.assertEqual(evidence["measurements"][parsed_key], raw)
+                self.assertGreater(evidence["measurements"][parsed_key], budget)
+                self.assertEqual(evidence["outcomes"][parsed_key], "miss")
 
     def test_arbitrary_supplied_binary_cannot_acquire_head_provenance(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

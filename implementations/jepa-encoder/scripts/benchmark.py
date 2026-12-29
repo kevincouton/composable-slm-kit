@@ -20,7 +20,10 @@ from typing import Any
 
 
 CRATE = Path(__file__).resolve().parents[1]
-RELEASE_BUILD_COMMAND = ["cargo", "build", "--release", "--locked", "--offline"]
+RELEASE_BUILD_COMMAND = [
+    "cargo", "build", "--release", "--locked", "--offline",
+    "--message-format=json-render-diagnostics",
+]
 UNSHARE = ["unshare"]
 METRICS = (
     {"label": "Canonical run median", "target": "≤5 s"},
@@ -97,14 +100,66 @@ def clean_head(expected: str | None = None) -> str:
 
 
 def build_release_binary() -> Path:
-    """Build the only binary eligible for current-HEAD performance evidence."""
-    subprocess.run(
+    """Select the executable emitted by a controlled locked/offline release build."""
+    target_root = (CRATE / "target").resolve()
+    environment = {
+        **os.environ,
+        "CARGO_BUILD_JOBS": "2",
+        "OMP_NUM_THREADS": "2",
+        "CARGO_TARGET_DIR": str(target_root),
+    }
+    environment.pop("CARGO_BUILD_TARGET", None)
+    result = subprocess.run(
         RELEASE_BUILD_COMMAND,
         cwd=CRATE,
-        env={**os.environ, "CARGO_BUILD_JOBS": "2", "OMP_NUM_THREADS": "2"},
-        check=True,
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
     )
-    return (CRATE / "target/release/jepa-encoder").resolve()
+    messages = []
+    for line in result.stdout.splitlines():
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(message, dict):
+            messages.append(message)
+    if result.returncode != 0:
+        rendered = [
+            message.get("message", {}).get("rendered", "")
+            for message in messages
+            if message.get("reason") == "compiler-message"
+        ]
+        details = "\n".join(
+            part for part in [result.stderr.strip(), *rendered, result.stdout.strip()] if part
+        )
+        raise RuntimeError(
+            f"release build failed with exit {result.returncode}"
+            + (f":\n{details}" if details else "")
+        )
+    executables = set()
+    for message in messages:
+        if (
+            message.get("reason") != "compiler-artifact"
+            or Path(message.get("manifest_path", "")).resolve()
+            != (CRATE / "Cargo.toml").resolve()
+            or message.get("target", {}).get("name") != "jepa-encoder"
+            or "bin" not in message.get("target", {}).get("kind", [])
+        ):
+            continue
+        executable = message.get("executable")
+        if isinstance(executable, str) and executable:
+            executables.add(Path(executable).resolve())
+    if len(executables) != 1:
+        raise RuntimeError(
+            "release build must identify exactly one jepa-encoder executable; "
+            f"observed {len(executables)}"
+        )
+    binary = executables.pop()
+    if not binary.is_relative_to(target_root):
+        raise RuntimeError(f"Cargo executable escaped controlled target directory: {binary}")
+    return binary
 
 
 def probe(command: list[str]) -> dict[str, Any]:
@@ -222,7 +277,7 @@ def json_block(value: Any) -> str:
 
 
 def number(value: float) -> str:
-    return format(value, ".15g")
+    return format(value, ".17g")
 
 
 def render_performance(record: dict[str, Any], raw_root: Path) -> str:
@@ -234,7 +289,7 @@ def render_performance(record: dict[str, Any], raw_root: Path) -> str:
     worst_mib = record["worst_rss_mib"]
     observed = [
         f"{number(record['median_wall_seconds'])} s",
-        f"{worst_mib:.2f} MiB",
+        f"{number(worst_mib)} MiB",
         f"{record['release_binary_bytes']} bytes ({binary_mib:.2f} MiB)",
         str(len(record["direct_runtime_crates"])),
         str(record["non_test_rust_loc"]),
@@ -270,8 +325,11 @@ def render_performance(record: dict[str, Any], raw_root: Path) -> str:
         "",
         "```sh",
         "/usr/bin/time -v -o TIME unshare -n env OMP_NUM_THREADS=2 "
-        "target/release/jepa-encoder run --output FRESH_DIR --steps 32",
+        "CARGO_SELECTED_JEPA_BINARY run --output FRESH_DIR --steps 32",
         "```",
+        "",
+        "`CARGO_SELECTED_JEPA_BINARY` is the executable path emitted by the controlled Cargo JSON "
+        "release build and recorded in the environment evidence, never an assumed default path.",
         "",
         "When direct namespace creation is denied, the recorded command uses the successfully probed "
         "`sudo -n unshare` fallback instead. No run is attempted when both probes fail.",
@@ -295,7 +353,7 @@ def render_performance(record: dict[str, Any], raw_root: Path) -> str:
             f"{number(min(walls))}–{number(max(walls))} |",
             f"| Maximum RSS (KiB) | {number(statistics.median(rss))} | {min(rss)}–{max(rss)} |",
             "",
-            f"Worst measured RSS was **{worst_mib:.2f} MiB**.",
+            f"Worst measured RSS was **{number(worst_mib)} MiB**.",
             "",
             "## Applicable design budgets",
             "",
@@ -369,6 +427,9 @@ def benchmark() -> tuple[Path, Path]:
         "benchmark_started_utc": started,
         "cargo": command_text(["cargo", "--version"]),
         "cargo_build_jobs": "2",
+        "cargo_target_dir": str((CRATE / "target").resolve()),
+        "release_binary": str(binary),
+        "release_build_command": RELEASE_BUILD_COMMAND,
         "cpu": cpu_model(),
         "gnu_time": command_text(["/usr/bin/time", "--version"]).splitlines()[0],
         "host": platform.node(),
