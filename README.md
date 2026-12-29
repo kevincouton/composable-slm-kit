@@ -121,8 +121,8 @@ are all 0.5, reported as equality rather than improvement.
 
 The exercised canonical run uses 32 steps and has 6,016 total parameters: 3,096 trainable
 and 2,920 target parameters. The [observed JEPA PERF record](implementations/jepa-encoder/docs/PERF.md)
-is tied to frozen benchmark source `f5511b6631b1c7348f0368f1a615ce80673f6748` and records
-a 0.26 s median (0.24–0.29 s), 5.5625 MiB worst RSS, a 4,619,328-byte binary, five direct
+is tied to frozen benchmark source `5f70455a5de60ea9e8c96563b2c98c5577b4179e` and records
+a 0.28 s median (0.26–0.29 s), 5.640625 MiB worst RSS, a 4,619,328-byte binary, five direct
 runtime crates, and a disclosed 2,106 non-test Rust LOC **miss** against the 1,500-line
 budget. JEPA evidence has exactly five applicable metrics and no generation metric.
 These bundled-fixture results demonstrate toy mechanics only; they do not establish

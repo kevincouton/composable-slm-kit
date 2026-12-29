@@ -90,11 +90,11 @@ content itself.
 ## Observed JEPA evidence and limits
 
 The frozen benchmark source commit is
-`f5511b6631b1c7348f0368f1a615ce80673f6748`; the observed PERF-only commit is
-`32dd71d48c419a268dedf1dcd06a5a0609033854`. The release binary SHA-256 is
+`5f70455a5de60ea9e8c96563b2c98c5577b4179e`; the observed PERF-only commit is
+`297e8fe784985ffc281373b052d4a5903da586b6`. The release binary SHA-256 is
 `7b13d59d9e2a0ee702e1f56f29da9f810ec37e9efec40fb8abe06768bb0af7d6`.
-The [JEPA PERF record](../implementations/jepa-encoder/docs/PERF.md) records a 0.26 s
-canonical median (0.24–0.29 s), 5.5625 MiB worst RSS, a 4,619,328-byte binary, exactly
+The [JEPA PERF record](../implementations/jepa-encoder/docs/PERF.md) records a 0.28 s
+canonical median (0.26–0.29 s), 5.640625 MiB worst RSS, a 4,619,328-byte binary, exactly
 five direct runtime crates, and 2,106 non-test Rust LOC. The first four outcomes pass.
 The LOC result is an explicit **miss** against 1,500; following the flagship precedent,
 that disclosed non-test-LOC-only miss does not block promotion. Any other performance-budget

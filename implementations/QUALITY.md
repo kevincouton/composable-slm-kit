@@ -74,8 +74,8 @@ model-artifact determinism comparisons. JEPA has no generation metric.
 
 Promotion requires every correctness, evaluation, and exact-commit evidence gate plus the
 applicable median, RSS, binary-size, and direct-runtime-crate budgets. The frozen benchmark
-source is `f5511b6631b1c7348f0368f1a615ce80673f6748`; the observed PERF document was added
-by `32dd71d48c419a268dedf1dcd06a5a0609033854`. The measured 0.26 s median, 5.5625 MiB
+source is `5f70455a5de60ea9e8c96563b2c98c5577b4179e`; the observed PERF document was added
+by `297e8fe784985ffc281373b052d4a5903da586b6`. The measured 0.28 s median, 5.640625 MiB
 worst RSS, 4,619,328-byte release binary, and five direct crates pass. The observed 2,106
 non-test Rust LOC is a **miss** against 1,500. Following the flagship precedent, a
 disclosed miss confined to non-test Rust LOC does not block promotion. Any other

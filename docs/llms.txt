@@ -25,7 +25,7 @@ crate dependencies. Actual Rust dependencies come only from each implementation'
 - [Scratch native guide](https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/README.md): byte tokenization, pretraining, SFT, exact resume, held-out evaluation, and cached greedy generation.
 - [Scratch observed evidence](https://github.com/kevincouton/composable-slm-kit/blob/f2ae1241a77feb9552f008bdde0205b69a4cdda7/implementations/scratch-toy-dialog/docs/PERF.md): exact source/binary provenance, commands, runtimes, memory, artifact sizes, and toy metrics.
 - [JEPA native guide](https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/jepa-encoder/README.md): strict raw UTF-8 byte spans, the exercised 32-step `run`, strict checkpoint `encode`, locked offline tests, and network-isolated smoke.
-- [JEPA observed evidence](https://github.com/kevincouton/composable-slm-kit/blob/32dd71d48c419a268dedf1dcd06a5a0609033854/implementations/jepa-encoder/docs/PERF.md): frozen-source and binary provenance, all ten measured runs, evaluation values, five applicable budgets, and the explicit LOC miss.
+- [JEPA observed evidence](https://github.com/kevincouton/composable-slm-kit/blob/297e8fe784985ffc281373b052d4a5903da586b6/implementations/jepa-encoder/docs/PERF.md): frozen-source and binary provenance, all ten measured runs, evaluation values, five applicable budgets, and the explicit LOC miss.
 - [License](https://github.com/kevincouton/composable-slm-kit/blob/main/LICENSE): MIT for original code and docs; CC0 for bundled original fixture texts.
 
 Scratch benchmark source is commit `f2ae1241a77feb9552f008bdde0205b69a4cdda7`. Its ten
@@ -33,10 +33,10 @@ measured runs followed one warmup: canonical median 2.58 s, four-token generatio
 0.05 s, and worst canonical RSS 16.86 MiB. Its disclosed 2,729 non-test Rust LOC remains a
 miss. These host-specific measurements do not establish model quality.
 
-JEPA frozen benchmark source is `f5511b6631b1c7348f0368f1a615ce80673f6748`; observed PERF
-commit is `32dd71d48c419a268dedf1dcd06a5a0609033854`; release binary SHA-256 is
+JEPA frozen benchmark source is `5f70455a5de60ea9e8c96563b2c98c5577b4179e`; observed PERF
+commit is `297e8fe784985ffc281373b052d4a5903da586b6`; release binary SHA-256 is
 `7b13d59d9e2a0ee702e1f56f29da9f810ec37e9efec40fb8abe06768bb0af7d6`. The canonical
-median is 0.26 s (range 0.24–0.29 s), worst RSS is 5.5625 MiB, binary size is 4,619,328
+median is 0.28 s (range 0.26–0.29 s), worst RSS is 5.640625 MiB, binary size is 4,619,328
 bytes, and direct runtime crates number five. The 2,106 non-test Rust LOC value is an
 explicit miss against 1,500; the other four budgets pass. JEPA has exactly five evidence
 metrics and no generation metric. A disclosed miss confined to non-test LOC does not block

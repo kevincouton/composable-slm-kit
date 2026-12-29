@@ -32,7 +32,7 @@ strict checkpoints, collapse diagnostics, and frozen support/query retrieval. It
 representations; it is not a generator and has no generation or resume command. Use the
 [JEPA native README](jepa-encoder/README.md) for setup and the exercised 32-step run and
 encode commands. Its [observed PERF record](jepa-encoder/docs/PERF.md) contains five
-applicable metrics: 0.26 s canonical median, 5.5625 MiB worst RSS, a 4,619,328-byte binary,
+applicable metrics: 0.28 s canonical median, 5.640625 MiB worst RSS, a 4,619,328-byte binary,
 five direct runtime crates, and 2,106 non-test Rust LOC. The first four budgets pass; the
 1,500-line LOC budget is an explicit **miss**. Trained, random, and chance retrieval are
 all 0.5, which is equality, not improvement. All results are limited to the bundled toy

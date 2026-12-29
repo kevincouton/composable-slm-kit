@@ -166,7 +166,7 @@ class ReleaseDocumentationTests(unittest.TestCase):
             "at least two unique embeddings", "support", "query",
             "greater than or equal to both", "Equality is reported as equality, not improvement",
             "evaluation.json", "summary.json", "deterministic", "timed",
-            "f5511b6631b1c7348f0368f1a615ce80673f6748", "2,106", "miss",
+            "5f70455a5de60ea9e8c96563b2c98c5577b4179e", "2,106", "miss",
         ):
             self.assertIn(required, evaluation)
         self.assertIn("JEPA_ENCODER_UNSHARE_SUDO=1", evaluation)
@@ -181,7 +181,7 @@ class ReleaseDocumentationTests(unittest.TestCase):
         llms = " ".join(read("docs/llms.txt").split())
         for required in (
             "0.2.0", "jepa-encoder", "implemented", "proven", "MSE",
-            "stop-gradient", "EMA", "0.26 s", "5.5625 MiB", "4,619,328",
+            "stop-gradient", "EMA", "0.28 s", "5.640625 MiB", "4,619,328",
             "2,106", "miss", "0.5", "equal", "no generation",
         ):
             self.assertIn(required, llms)
@@ -191,6 +191,48 @@ class ReleaseDocumentationTests(unittest.TestCase):
         self.assertIn("target/release/jepa-encoder encode", readme)
         self.assertIn("implementations/jepa-encoder/docs/PERF.md", readme)
         self.assertNotIn("JEPA training/execution", readme)
+
+    def test_current_jepa_evidence_is_synchronized_across_public_docs(self) -> None:
+        source = "5f70455a5de60ea9e8c96563b2c98c5577b4179e"
+        document = "297e8fe784985ffc281373b052d4a5903da586b6"
+        documents = {
+            name: " ".join(read(name).split())
+            for name in (
+                "README.md",
+                "docs/evaluation-and-reproducibility.md",
+                "docs/llms.txt",
+                "implementations/QUALITY.md",
+                "implementations/README.md",
+            )
+        }
+        for name, text in documents.items():
+            with self.subTest(document=name):
+                for value in ("0.28 s", "5.640625 MiB", "4,619,328", "2,106"):
+                    self.assertIn(value, text)
+        for name in (
+            "README.md",
+            "docs/evaluation-and-reproducibility.md",
+            "docs/llms.txt",
+            "implementations/QUALITY.md",
+        ):
+            self.assertIn(source, documents[name])
+        for name in (
+            "docs/evaluation-and-reproducibility.md",
+            "docs/llms.txt",
+            "implementations/QUALITY.md",
+        ):
+            self.assertIn(document, documents[name])
+        for name in (
+            "README.md",
+            "docs/evaluation-and-reproducibility.md",
+            "docs/llms.txt",
+        ):
+            self.assertIn("0.26–0.29 s", documents[name])
+        self.assertIn(
+            "https://github.com/kevincouton/composable-slm-kit/blob/"
+            f"{document}/implementations/jepa-encoder/docs/PERF.md",
+            documents["docs/llms.txt"],
+        )
 
     def test_compute_is_documented_as_a_constraint_not_a_recommendation_rule(self) -> None:
         document = read("docs/problem-discovery.md")
