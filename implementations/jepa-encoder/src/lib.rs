@@ -1,4 +1,5 @@
 pub mod config;
+pub mod data;
 pub use config::Config;
 
 #[derive(Debug)]
