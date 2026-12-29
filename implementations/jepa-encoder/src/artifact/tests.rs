@@ -29,6 +29,9 @@ fn checkpoint_round_trip_preserves_every_tensor_and_metadata() {
     assert_eq!(loaded.tensors.len(), 12);
     assert_tensors_eq(&model.all_tensors(), &loaded.tensors);
 
+    let restored = loaded.model().unwrap();
+    assert_tensors_eq(&model.all_tensors(), &restored.all_tensors());
+
     let bytes = fs::read(&path).unwrap();
     let (_, header) = SafeTensors::read_metadata(&bytes).unwrap();
     let file_metadata = header.metadata().as_ref().unwrap();

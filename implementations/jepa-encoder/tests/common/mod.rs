@@ -1,6 +1,8 @@
-use candle_core::{DType, Tensor};
+use candle_core::{DType, Device, Tensor};
+use safetensors::{SafeTensors, serialize};
+use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
@@ -52,4 +54,29 @@ pub fn assert_tensors_eq(expected: &BTreeMap<String, Tensor>, actual: &BTreeMap<
     for (name, expected) in expected {
         assert_tensor_eq(expected, &actual[name]);
     }
+}
+
+#[allow(dead_code)]
+pub fn rewrite_checkpoint<M, T>(path: &mut PathBuf, mutate_metadata: M, mutate_tensors: T)
+where
+    M: FnOnce(&mut Value),
+    T: FnOnce(&mut BTreeMap<String, Tensor>),
+{
+    let bytes = fs::read(&*path).unwrap();
+    let (_, header) = SafeTensors::read_metadata(&bytes).unwrap();
+    let mut metadata: Value =
+        serde_json::from_str(&header.metadata().as_ref().unwrap()["jepa"]).unwrap();
+    let mut tensors = candle_core::safetensors::load_buffer(&bytes, &Device::Cpu)
+        .unwrap()
+        .into_iter()
+        .collect::<BTreeMap<_, _>>();
+    mutate_metadata(&mut metadata);
+    mutate_tensors(&mut tensors);
+    let metadata = serde_json::to_string(&metadata).unwrap();
+    let bytes = serialize(
+        tensors,
+        Some(HashMap::from([("jepa".to_owned(), metadata)])),
+    )
+    .unwrap();
+    fs::write(&*path, bytes).unwrap();
 }

@@ -113,6 +113,34 @@ pub struct Checkpoint {
     pub tensors: BTreeMap<String, Tensor>,
 }
 
+impl Checkpoint {
+    pub fn model(&self) -> Result<Jepa> {
+        self.metadata.validate()?;
+        validate_tensors(&self.tensors, self.metadata.config)?;
+        let mut model = Jepa::new_with_seed(self.metadata.config, 0)?;
+        for (name, parameter) in model.named_parameters() {
+            let tensor = self
+                .tensors
+                .get(&name)
+                .ok_or_else(|| Error::new(format!("missing checkpoint tensor {name}")))?;
+            parameter.set(tensor)?;
+        }
+        for name in [
+            "target.token_embedding",
+            "target.position_embedding",
+            "target.projection_weight",
+            "target.projection_bias",
+        ] {
+            let tensor = self
+                .tensors
+                .get(name)
+                .ok_or_else(|| Error::new(format!("missing checkpoint tensor {name}")))?;
+            model.target.replace(name, tensor.copy()?.detach())?;
+        }
+        Ok(model)
+    }
+}
+
 impl Jepa {
     pub fn all_tensors(&self) -> BTreeMap<String, Tensor> {
         self.named_parameters()

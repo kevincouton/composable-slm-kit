@@ -207,8 +207,12 @@ pub struct ForwardPass {
 
 impl Jepa {
     pub fn new(config: Config) -> Result<Self> {
+        Self::new_with_seed(config, config.seed)
+    }
+
+    pub(crate) fn new_with_seed(config: Config, seed: u64) -> Result<Self> {
         config.validate()?;
-        let mut rng = OwnedRng::new(config.seed);
+        let mut rng = OwnedRng::new(seed);
         let context = Encoder::new(&mut rng)?;
         let predictor = Predictor::new(&mut rng)?;
         let target = TargetEncoder::from_encoder(&context)?;
