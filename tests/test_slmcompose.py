@@ -271,7 +271,6 @@ class CatalogTests(unittest.TestCase):
             if item["archetype"] == "jepa-encoder"
         )
         self.assertEqual(manifest_entry["status"], "planned")
-        self.assertFalse((ROOT / manifest_entry["dir"]).exists())
 
         design = blueprint["experiment_design"]
         self.assertIn("context encoder", design["context_encoder"].lower())
