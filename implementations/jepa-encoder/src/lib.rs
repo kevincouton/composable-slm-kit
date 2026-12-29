@@ -4,6 +4,7 @@ pub mod data;
 pub mod evaluate;
 pub mod model;
 pub mod train;
+pub mod workflow;
 pub use config::Config;
 
 #[derive(Debug)]
