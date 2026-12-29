@@ -13,3 +13,6 @@ outputs/
 .ruff_cache/
 
 /implementations/scratch-toy-dialog/target/
+
+/implementations/jepa-encoder/target/
+/implementations/jepa-encoder/out/
