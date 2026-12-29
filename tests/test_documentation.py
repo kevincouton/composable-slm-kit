@@ -199,12 +199,22 @@ class ReleaseDocumentationTests(unittest.TestCase):
 
 
 class ContinuousIntegrationTests(unittest.TestCase):
+    def test_native_matrix_covers_both_locked_crates_and_isolation(self) -> None:
+        workflow = read(".github/workflows/tests.yml")
+        self.assertIn("implementation: [scratch-toy-dialog, jepa-encoder]", workflow)
+        self.assertIn("working-directory: implementations/${{ matrix.implementation }}", workflow)
+        self.assertEqual(workflow.count('TOY_SLM_UNSHARE_SUDO: "1"'), 2)
+        self.assertEqual(workflow.count('JEPA_ENCODER_UNSHARE_SUDO: "1"'), 2)
+        self.assertIn("cargo fetch --manifest-path implementations/${{ matrix.implementation }}/Cargo.toml --locked", workflow)
+        self.assertIn("cargo test --locked --offline -- --test-threads=1", workflow)
+
     def test_workflow_covers_python_stable_rust_and_locked_offline_native_gates(self) -> None:
         workflow = read(".github/workflows/tests.yml")
         self.assertIn('python-version: "3.12"', workflow)
         self.assertIn("python -m unittest discover -s tests -v", workflow)
         self.assertIn("uses: dtolnay/rust-toolchain@stable", workflow)
         self.assertIn("cargo fetch --manifest-path implementations/scratch-toy-dialog/Cargo.toml --locked", workflow)
+        self.assertIn("cargo fetch --manifest-path implementations/jepa-encoder/Cargo.toml --locked", workflow)
         self.assertIn("cargo test --locked --offline -- --test-threads=1", workflow)
         self.assertIn("bash scripts/smoke.sh", workflow)
         self.assertNotIn("requirements-smoke.txt", workflow)
@@ -293,7 +303,7 @@ class ContinuousIntegrationTests(unittest.TestCase):
         workflow = read(".github/workflows/tests.yml")
         self.assertNotIn("\nenv:\n", workflow.split("jobs:", 1)[0])
         fetch_steps = workflow.split("- name: Fetch locked native dependencies")[1:]
-        self.assertEqual(len(fetch_steps), 2)
+        self.assertEqual(len(fetch_steps), 3)
         for fetch_step in fetch_steps:
             body = fetch_step.split("      - name:", 1)[0]
             self.assertIn("cargo fetch", body)

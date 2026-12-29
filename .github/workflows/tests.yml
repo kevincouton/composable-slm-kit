@@ -23,6 +23,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Fetch locked native dependencies
         run: cargo fetch --manifest-path implementations/scratch-toy-dialog/Cargo.toml --locked
+      - name: Fetch locked native dependencies
+        run: cargo fetch --manifest-path implementations/jepa-encoder/Cargo.toml --locked
       - name: Run repository tests with sockets disabled
         env:
           OMP_NUM_THREADS: "2"
@@ -31,28 +33,31 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/tests
           # Native smoke re-executes through a fresh root-owned network namespace.
           TOY_SLM_UNSHARE_SUDO: "1"
+          JEPA_ENCODER_UNSHARE_SUDO: "1"
         run: python -m unittest discover -s tests -v
 
   native:
-    name: Stable Rust locked offline native tests and smoke
+    name: Stable Rust locked offline native tests and smoke (${{ matrix.implementation }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        implementation: [scratch-toy-dialog, jepa-encoder]
+    env:
+      OMP_NUM_THREADS: "2"
+      CARGO_BUILD_JOBS: "2"
+      TOY_SLM_UNSHARE_SUDO: "1"
+      JEPA_ENCODER_UNSHARE_SUDO: "1"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Fetch locked native dependencies
-        run: cargo fetch --manifest-path implementations/scratch-toy-dialog/Cargo.toml --locked
+        run: cargo fetch --manifest-path implementations/${{ matrix.implementation }}/Cargo.toml --locked
       - name: Run native tests offline
-        working-directory: implementations/scratch-toy-dialog
-        env:
-          OMP_NUM_THREADS: "2"
-          CARGO_BUILD_JOBS: "2"
+        working-directory: implementations/${{ matrix.implementation }}
         run: cargo test --locked --offline -- --test-threads=1
       - name: Run native smoke in fresh network namespace
-        working-directory: implementations/scratch-toy-dialog
-        env:
-          OMP_NUM_THREADS: "2"
-          CARGO_BUILD_JOBS: "2"
-          TOY_SLM_UNSHARE_SUDO: "1"
+        working-directory: implementations/${{ matrix.implementation }}
         run: bash scripts/smoke.sh
