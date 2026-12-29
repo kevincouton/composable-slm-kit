@@ -6,17 +6,17 @@ These are measurements of the bundled original toy fixture and fixed protocol on
 
 ## Exact source and environment
 
-- **Benchmark source commit:** `f5511b6631b1c7348f0368f1a615ce80673f6748`.
+- **Benchmark source commit:** `5f70455a5de60ea9e8c96563b2c98c5577b4179e`.
 - **Release binary SHA-256:** `7b13d59d9e2a0ee702e1f56f29da9f810ec37e9efec40fb8abe06768bb0af7d6`.
-- Raw evidence root: `/var/tmp/composable-slm-jepa-f5511b6631b1c7348f0368f1a615ce80673f6748`.
+- Raw evidence root: `/var/tmp/composable-slm-jepa-5f70455a5de60ea9e8c96563b2c98c5577b4179e`.
 - The exact HEAD and a clean source tree were verified before timing and again before rendering.
 - One warmup and ten measured runs used fresh 32-step output directories, GNU time, `OMP_NUM_THREADS=2`, `CARGO_BUILD_JOBS=2`, and fresh network namespaces.
 
 ```json
 {
   "arch": "x86_64",
-  "benchmark_finished_utc": "2026-12-29T09:52:04.889305+00:00",
-  "benchmark_started_utc": "2026-12-29T09:52:01.824796+00:00",
+  "benchmark_finished_utc": "2026-12-29T11:06:25.475311+00:00",
+  "benchmark_started_utc": "2026-12-29T11:06:22.204678+00:00",
   "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
   "cargo_build_jobs": "2",
   "cargo_target_dir": "/root/composable-slm-kit/.worktrees/jepa-encoder/implementations/jepa-encoder/target",
@@ -57,6 +57,25 @@ These are measurements of the bundled original toy fixture and fixed protocol on
 }
 ```
 
+## Verification gates at benchmark source
+
+The following already-completed gate was observed at clean benchmark source `5f70455a5de60ea9e8c96563b2c98c5577b4179e` before this measurement and before the refreshed PERF or site-data commits.
+
+Command scope:
+
+```sh
+python3 scripts/quality_gate.py
+unshare -n env OMP_NUM_THREADS=2 JEPA_ENCODER_UNSHARE_SUDO=1 PYTHONPATH="$PWD/tests" python3 -m unittest discover -s tests -v
+(cd implementations/scratch-toy-dialog && cargo fmt --check && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo clippy --locked --offline -- -D warnings && cargo test --locked --offline -- --test-threads=1)
+(cd implementations/jepa-encoder && cargo fmt --check && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo clippy --locked --offline -- -D warnings && JEPA_ENCODER_UNSHARE_SUDO=1 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)
+bash implementations/scratch-toy-dialog/scripts/smoke.sh
+bash implementations/jepa-encoder/scripts/smoke.sh
+```
+
+Observed at that exact benchmark source: quality passed with `{"status": "verified"}`; **121 Python + 50 scratch Rust + 69 JEPA Rust = 240 tests passed**; fmt and strict clippy passed for both crates; and both standalone network-isolated smokes exited 0 with `status: ok` and `network: disabled`.
+
+These are verification observations at benchmark source `5f70455a5de60ea9e8c96563b2c98c5577b4179e` only. They are distinct from the later post-PERF tests at the document and site-data commits and do not claim that those later commits have the same test count.
+
 ## Canonical command and all run records
 
 ```sh
@@ -69,33 +88,33 @@ When direct namespace creation is denied, the recorded command uses the successf
 
 | Run | Exit | Wall seconds | Maximum RSS (KiB) | stdout SHA-256 | stderr SHA-256 |
 | --- | ---: | ---: | ---: | --- | --- |
-| warmup | 0 | 0.25 | 5488 | `2e3cde47007709e9a166921911b4def4b08de84a0227d185a152a0112d0ab1d2` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-01 | 0 | 0.23999999999999999 | 5304 | `b80456db0f6f12d427247df1c1c4db0c1d16e505f54bab4f131cea6b180a0763` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-02 | 0 | 0.25 | 5628 | `320ab3fd5f6d51a20a541d55d5dd81180453b71ef7cc919d48af9d4f359145dd` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-03 | 0 | 0.28000000000000003 | 5536 | `dbcbd99801ac78043912fa1463254d716501f16d92c305225a013ee874a86bbd` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-04 | 0 | 0.25 | 5240 | `26bc6d52136c56c9e577dc785d587f381c5ec7dbec7da20d751b3fe361ee30ac` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-05 | 0 | 0.25 | 5696 | `eccb6108be3036d6b46d172a7d8dfc6c243ea753d862b588abc6da6374993d05` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-06 | 0 | 0.25 | 5120 | `46e7456d236b960901eb26e55a0b1e48baff9db1285c0e0c88daab287c955af7` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-07 | 0 | 0.28000000000000003 | 5344 | `b5fb2efbaa316e7dac807a792b63789fe1da7b002d33dc07512fd6ab7ab17f91` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-08 | 0 | 0.28999999999999998 | 5676 | `15869c8010b4995f5f187bc35642c8af885f656f63a569ba11df4c0367a82e9f` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-09 | 0 | 0.27000000000000002 | 5368 | `05533d8ee19854478c60db58edd3d2d3d3ecec678a00e295d37f2f4655e4a54f` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| run-10 | 0 | 0.27000000000000002 | 5228 | `02ff1c56cdca15b8d15dff981b7f705ffdaa7696a6012262839be5fc4e323374` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| warmup | 0 | 0.26 | 5380 | `194f8ff6a26aee9c920be42edb5c5d0b2c341c38c453997038e83d646ebf4711` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-01 | 0 | 0.28 | 5540 | `2d92dc474134ae73ea13c3a376435bcc676317f7713d0a7c07960f9766695d6f` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-02 | 0 | 0.29 | 5376 | `c4c643ae798ff1b97c720cd3ec62f918f459de54e1139ce2f97c03d7f6170562` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-03 | 0 | 0.28 | 5324 | `ab53a17f886c2603ab42f7e89964a12bb8633d316fb87ebd73ad86f66c0dca1e` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-04 | 0 | 0.26 | 5568 | `b2fbd81de46b093574b3f30c036613f015f936797791849493578bd3c06c4249` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-05 | 0 | 0.29 | 5744 | `2cce02d3ab3eff6c5585f924653c2db23f900619004175a085944896b7d85ce6` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-06 | 0 | 0.26 | 5452 | `6939087853475ea83d6cf134baee5743a46d8cb4f2488ae7e2a0f6cc05e4ddf4` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-07 | 0 | 0.29 | 5604 | `9792ee77e402c0625dcba4d568a552e216d8addc62adaa11949eeee48f0c47f6` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-08 | 0 | 0.28 | 5612 | `47aa86bb64845ca2cff23df40b85881e2f25179b026e21a3ea3380fa64e78fbd` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-09 | 0 | 0.28 | 5776 | `fb5ee2fd9308bc75aa74428197abe3de9dc814b238c1c573456fbadb042427f7` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| run-10 | 0 | 0.28 | 5228 | `d3a18046ac0133339d557bbd860ccce8ad01306488003c68ca6f153e7868dd9e` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 
 Aggregates exclude the warmup:
 
 | Metric | Median | Range |
 | --- | ---: | ---: |
-| Wall seconds | 0.26000000000000001 | 0.23999999999999999–0.28999999999999998 |
-| Maximum RSS (KiB) | 5356 | 5120–5696 |
+| Wall seconds | 0.28 | 0.26–0.29 |
+| Maximum RSS (KiB) | 5554.0 | 5228–5776 |
 
-Worst measured RSS was **5.5625 MiB**.
+Worst measured RSS was **5.640625 MiB**.
 
 ## Applicable design budgets
 
 | Measurement | Observed | Target | Result |
 | --- | ---: | ---: | --- |
-| Canonical run median | 0.26000000000000001 s | ≤5 s | pass |
-| Worst canonical-run RSS | 5.5625 MiB | ≤64 MiB | pass |
+| Canonical run median | 0.28 s | ≤5 s | pass |
+| Worst canonical-run RSS | 5.640625 MiB | ≤64 MiB | pass |
 | Release binary | 4619328 bytes (4.41 MiB) | ≤32 MiB | pass |
 | Direct runtime crates | 5 | ≤8 | pass |
 | Non-test Rust LOC | 2106 | ≤1,500 | **miss** |
