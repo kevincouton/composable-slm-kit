@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
@@ -19,6 +20,9 @@ from tools import generate_site
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT = "f2ae1241a77feb9552f008bdde0205b69a4cdda7"
+SCRATCH_DOCUMENT_COMMIT = "7ad10e56688a9969aec9d8b1c66d12a530c7e087"
+JEPA_SOURCE_COMMIT = "f5511b6631b1c7348f0368f1a615ce80673f6748"
+JEPA_DOCUMENT_COMMIT = "32dd71d48c419a268dedf1dcd06a5a0609033854"
 BINARY_SHA256 = "d3ac9afb51eccadb549bd2e575b93a2f257d8de044915f07c85d1c940bf750d3"
 VALID_PERF = f"""# Observed evidence
 
@@ -108,6 +112,17 @@ def make_repository(root: Path, perf: str = VALID_PERF) -> None:
     evidence.parent.mkdir(parents=True, exist_ok=True)
     evidence.write_text(perf, encoding="utf-8")
     (root / "docs").mkdir(exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.invalid"],
+        cwd=root,
+        check=True,
+    )
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "fixture evidence"], cwd=root, check=True
+    )
 
 
 def make_two_proven_repository(root: Path, scratch_perf: str, jepa_perf: str) -> None:
@@ -129,6 +144,10 @@ def make_two_proven_repository(root: Path, scratch_perf: str, jepa_perf: str) ->
     perf = root / "implementations/jepa-encoder/docs/PERF.md"
     perf.parent.mkdir(parents=True)
     perf.write_text(jepa_perf, encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "fixture JEPA evidence"], cwd=root, check=True
+    )
 
 
 def replace_measurement_row(text: str, label: str, observed: str, result: str = "pass") -> str:
@@ -200,6 +219,7 @@ class SiteDataTests(unittest.TestCase):
         evidence = data["blueprints"][0]["evidence"]
         self.assertEqual(evidence["implementation_id"], "scratch-toy-dialog")
         self.assertEqual(evidence["benchmark_source_commit"], COMMIT)
+        self.assertEqual(evidence["evidence_document_commit"], SCRATCH_DOCUMENT_COMMIT)
         self.assertEqual(evidence["release_binary_sha256"], BINARY_SHA256)
         self.assertEqual(evidence["recorded_date"], "2026-12-29")
         self.assertEqual(
@@ -268,6 +288,82 @@ class SiteDataTests(unittest.TestCase):
             self.assertEqual(evidence["jepa-encoder"]["implementation_id"], "jepa-encoder")
             self.assertEqual(evidence["jepa-encoder"]["outcomes"]["non_test_rust_loc"], "pass")
 
+    def test_document_commit_resolver_validates_git_identity(self) -> None:
+        document = "implementations/jepa-encoder/docs/PERF.md"
+        completed = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout=JEPA_DOCUMENT_COMMIT + "\n", stderr=""
+        )
+        with mock.patch.object(
+            generate_site.subprocess, "run", return_value=completed
+        ) as run:
+            self.assertEqual(
+                generate_site.evidence_document_commit(ROOT, document),
+                JEPA_DOCUMENT_COMMIT,
+            )
+        run.assert_called_once_with(
+            ["git", "-C", str(ROOT), "log", "-1", "--format=%H", "--", document],
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+
+        failures = (
+            (
+                "git failure",
+                subprocess.CompletedProcess(
+                    args=[], returncode=128, stdout="", stderr="fatal: bad revision"
+                ),
+            ),
+            (
+                "missing output",
+                subprocess.CompletedProcess(args=[], returncode=0, stdout="\n", stderr=""),
+            ),
+            (
+                "invalid identity",
+                subprocess.CompletedProcess(args=[], returncode=0, stdout="Z" * 40, stderr=""),
+            ),
+        )
+        for label, result in failures:
+            with self.subTest(failure=label), mock.patch.object(
+                generate_site.subprocess, "run", return_value=result
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "cannot resolve evidence document commit"
+                ):
+                    generate_site.evidence_document_commit(ROOT, document)
+
+    def test_real_jepa_document_commit_resolves_to_its_historical_perf_blob(self) -> None:
+        document = "implementations/jepa-encoder/docs/PERF.md"
+        data = generate_site.build_data()
+        evidence = next(
+            row["evidence"] for row in data["blueprints"] if row["id"] == "jepa-encoder"
+        )
+        self.assertEqual(evidence["benchmark_source_commit"], JEPA_SOURCE_COMMIT)
+        self.assertEqual(evidence["evidence_document_commit"], JEPA_DOCUMENT_COMMIT)
+        self.assertNotEqual(
+            evidence["evidence_document_commit"], evidence["benchmark_source_commit"]
+        )
+        logged = subprocess.run(
+            ["git", "log", "-1", "--format=%H", "--", document],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(logged.returncode, 0, logged.stderr)
+        self.assertEqual(logged.stdout.strip(), JEPA_DOCUMENT_COMMIT)
+        blob = subprocess.run(
+            ["git", "cat-file", "blob", f"{JEPA_DOCUMENT_COMMIT}:{document}"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(blob.returncode, 0, blob.stderr)
+        historical = generate_site.parse_perf(blob.stdout, document, "jepa-encoder")
+        self.assertEqual(historical["benchmark_source_commit"], JEPA_SOURCE_COMMIT)
+
     def test_outcome_labels_must_match_observed_values_and_canonical_budgets(self) -> None:
         cases = (
             ("jepa-encoder", VALID_JEPA_PERF, "Canonical run median", "5.01 s", "pass"),
@@ -335,12 +431,17 @@ class SiteDataTests(unittest.TestCase):
         }
         self.assertEqual(set(proven), {"scratch-toy-dialog", "jepa-encoder"})
         self.assertEqual(len(proven["scratch-toy-dialog"]["measurements"]), 6)
+        self.assertEqual(
+            proven["scratch-toy-dialog"]["evidence_document_commit"],
+            SCRATCH_DOCUMENT_COMMIT,
+        )
         self.assertIn(
             "four_token_generation_median_seconds",
             proven["scratch-toy-dialog"]["measurements"],
         )
         jepa = proven["jepa-encoder"]
-        self.assertEqual(jepa["benchmark_source_commit"], "f5511b6631b1c7348f0368f1a615ce80673f6748")
+        self.assertEqual(jepa["benchmark_source_commit"], JEPA_SOURCE_COMMIT)
+        self.assertEqual(jepa["evidence_document_commit"], JEPA_DOCUMENT_COMMIT)
         self.assertEqual(jepa["release_binary_sha256"], "7b13d59d9e2a0ee702e1f56f29da9f810ec37e9efec40fb8abe06768bb0af7d6")
         self.assertEqual(jepa["measurements"], {
             "canonical_run_median_seconds": 0.26,
@@ -656,10 +757,16 @@ class StaticPageTests(unittest.TestCase):
         self.assertIn("blueprint.generation_boundary", self.script)
         self.assertIn("blueprint.claim_limits", self.script)
         self.assertIn("Planned · decision only · no observed evidence", self.script)
-        static_html = re.sub(
-            r"<script(?:\s[^>]*)?>.*?</script>", "", self.html, flags=re.DOTALL
-        )
-        self.assertNotIn("jepa-encoder", static_html)
+        page_text = " ".join(self.parser.text)
+        self.assertIn("proven native references", page_text)
+        self.assertIn("non-generative", page_text)
+        self.assertIn("toy-only", page_text)
+        for contradictory in (
+            "One measured native reference.",
+            "No observed evidence for planned blueprints.",
+            "The representation-learning path is decision-only, non-generative, and has no runtime or performance result.",
+        ):
+            self.assertNotIn(contradictory, page_text)
 
     def test_evidence_separates_tests_and_smoke_with_exact_source_links(self) -> None:
         page_text = " ".join(self.parser.text)
@@ -669,10 +776,13 @@ class StaticPageTests(unittest.TestCase):
         self.assertIn("50", page_text)
         self.assertIn("mechanics", page_text)
         self.assertIn("not model quality", page_text)
-        self.assertIn("evidence.benchmark_source_commit", self.script)
+        self.assertIn("evidence.evidence_document_commit", self.script)
+        self.assertNotIn(
+            "${evidence.benchmark_source_commit}/${evidence.document}", self.script
+        )
         self.assertIn("evidence.document", self.script)
         self.assertIn("https://github.com/kevincouton/composable-slm-kit/blob/", self.script)
-        self.assertIn("No observed evidence for planned blueprints", page_text)
+        self.assertIn("The four planned blueprints have no observed evidence", page_text)
 
     def test_incoming_seo_and_llms_match_native_single_page_architecture(self) -> None:
         meta = {
@@ -865,15 +975,16 @@ class StaticPageTests(unittest.TestCase):
         expression = """({
             status: blueprintStatus({id: 'jepa-encoder', implementation_status: 'planned', evidence: null}),
             source: evidenceSourceUrl({
-                benchmark_source_commit: 'f2ae1241a77feb9552f008bdde0205b69a4cdda7',
-                document: 'implementations/scratch-toy-dialog/docs/PERF.md'
+                benchmark_source_commit: 'f5511b6631b1c7348f0368f1a615ce80673f6748',
+                evidence_document_commit: '32dd71d48c419a268dedf1dcd06a5a0609033854',
+                document: 'implementations/jepa-encoder/docs/PERF.md'
             })
         })"""
         self.assertEqual(
             self.run_javascript(expression),
             {
                 "status": "Planned · decision only · no observed evidence",
-                "source": "https://github.com/kevincouton/composable-slm-kit/blob/f2ae1241a77feb9552f008bdde0205b69a4cdda7/implementations/scratch-toy-dialog/docs/PERF.md",
+                "source": "https://github.com/kevincouton/composable-slm-kit/blob/32dd71d48c419a268dedf1dcd06a5a0609033854/implementations/jepa-encoder/docs/PERF.md",
             },
         )
 

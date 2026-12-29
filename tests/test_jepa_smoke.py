@@ -222,6 +222,16 @@ class JepaBenchmarkContractTests(unittest.TestCase):
                 rendered = module.render_performance(
                     record, Path("/var/tmp/composable-slm-jepa-" + "c" * 40)
                 )
+                label = (
+                    "Canonical run median"
+                    if key == "median_wall_seconds"
+                    else "Worst canonical-run RSS"
+                )
+                row = next(
+                    line for line in rendered.splitlines()
+                    if line.startswith(f"| {label} |")
+                )
+                self.assertNotRegex(row, r"[eE][+-]")
                 evidence = generate_site.parse_perf(
                     rendered,
                     "implementations/jepa-encoder/docs/PERF.md",
@@ -230,6 +240,33 @@ class JepaBenchmarkContractTests(unittest.TestCase):
                 self.assertEqual(evidence["measurements"][parsed_key], raw)
                 self.assertGreater(evidence["measurements"][parsed_key], budget)
                 self.assertEqual(evidence["outcomes"][parsed_key], "miss")
+
+    def test_renderer_and_parser_preserve_small_decimal_measurements(self) -> None:
+        raw = 1e-5
+        record = performance_record()
+        record["median_wall_seconds"] = raw
+        for run in [record["warmup"], *record["measured"]]:
+            run["wall_seconds"] = raw
+        rendered = module.render_performance(
+            record, Path("/var/tmp/composable-slm-jepa-" + "c" * 40)
+        )
+        row = next(
+            line for line in rendered.splitlines()
+            if line.startswith("| Canonical run median |")
+        )
+        self.assertEqual(row, "| Canonical run median | 0.00001 s | ≤5 s | pass |")
+        self.assertNotRegex(row, r"[eE][+-]")
+        evidence = generate_site.parse_perf(
+            rendered,
+            "implementations/jepa-encoder/docs/PERF.md",
+            "jepa-encoder",
+        )
+        self.assertEqual(evidence["measurements"]["canonical_run_median_seconds"], raw)
+
+    def test_number_rejects_non_finite_measurements(self) -> None:
+        for value in (math.inf, -math.inf, math.nan):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "finite"):
+                module.number(value)
 
     def test_arbitrary_supplied_binary_cannot_acquire_head_provenance(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

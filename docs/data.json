@@ -9,6 +9,7 @@
       "evidence": {
         "benchmark_source_commit": "f2ae1241a77feb9552f008bdde0205b69a4cdda7",
         "document": "implementations/scratch-toy-dialog/docs/PERF.md",
+        "evidence_document_commit": "7ad10e56688a9969aec9d8b1c66d12a530c7e087",
         "implementation_id": "scratch-toy-dialog",
         "measurements": {
           "canonical_run_median_seconds": 2.58,
@@ -348,6 +349,7 @@
       "evidence": {
         "benchmark_source_commit": "f5511b6631b1c7348f0368f1a615ce80673f6748",
         "document": "implementations/jepa-encoder/docs/PERF.md",
+        "evidence_document_commit": "32dd71d48c419a268dedf1dcd06a5a0609033854",
         "implementation_id": "jepa-encoder",
         "measurements": {
           "canonical_run_median_seconds": 0.26,

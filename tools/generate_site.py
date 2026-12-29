@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 from typing import Any, Callable
 
 
@@ -182,6 +183,34 @@ def parse_perf(text: str, document: str, implementation_id: str) -> dict[str, An
     }
 
 
+def evidence_document_commit(repository: Path, document: str) -> str:
+    """Resolve the last commit that changed an observed evidence document."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repository), "log", "-1", "--format=%H", "--", document],
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError(
+            f"cannot resolve evidence document commit for {document}: {error}"
+        ) from error
+    commit = result.stdout.strip()
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"git log exited {result.returncode}"
+        raise ValueError(
+            f"cannot resolve evidence document commit for {document}: {detail}"
+        )
+    if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
+        raise ValueError(
+            f"cannot resolve evidence document commit for {document}: "
+            f"expected one 40-hex commit, got {commit!r}"
+        )
+    return commit
+
+
 def build_data(root: Path | str | None = None) -> dict[str, Any]:
     """Join source arrays in their original order and attach proven evidence."""
     repository = ROOT if root is None else Path(root)
@@ -231,6 +260,9 @@ def build_data(root: Path | str | None = None) -> dict[str, Any]:
             except (OSError, UnicodeError) as error:
                 raise ValueError(f"cannot read {document}: {error}") from error
             evidence = parse_perf(text, document, blueprint["id"])
+            evidence["evidence_document_commit"] = evidence_document_commit(
+                repository, document
+            )
         else:
             raise ValueError(
                 f"blueprint {blueprint['id']!r}: unsupported status pair {status_pair!r}"

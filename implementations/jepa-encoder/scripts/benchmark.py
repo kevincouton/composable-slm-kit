@@ -9,6 +9,7 @@ import json
 import math
 import os
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 import platform
 import re
@@ -277,7 +278,9 @@ def json_block(value: Any) -> str:
 
 
 def number(value: float) -> str:
-    return format(value, ".17g")
+    if not math.isfinite(value):
+        raise ValueError(f"measurement must be finite: {value!r}")
+    return format(Decimal(repr(value)), "f")
 
 
 def render_performance(record: dict[str, Any], raw_root: Path) -> str:
