@@ -1603,7 +1603,7 @@ git commit -m "test: add fail-closed JEPA native smoke"
 **Files:**
 - Create: `implementations/jepa-encoder/{README.md,scripts/benchmark.py}`
 
-**Interfaces:** `python3 scripts/benchmark.py --binary target/release/jepa-encoder` writes raw evidence under `/var/tmp/composable-slm-jepa-$(git rev-parse HEAD)` and renders `docs/PERF.md` entirely from observed values.
+**Interfaces:** `python3 scripts/benchmark.py` writes raw evidence under `/var/tmp/composable-slm-jepa-$(git rev-parse HEAD)` and renders `docs/PERF.md` entirely from observed values.
 
 - [ ] **Step 1: Write failing harness contract tests**
 
@@ -1651,7 +1651,7 @@ for index in range(11):
         raise RuntimeError(f"canonical run {name} failed: {result.stderr.strip()}")
 ```
 
-If direct namespace creation is denied, probe `sudo -n unshare -n true` once and use `sudo -n unshare`; if both fail, abort before timing. The harness records exact `git rev-parse HEAD`, clean-tree check result, binary SHA-256/size, `rustc --version`, OS/CPU, all 11 wall/RSS values, measured-only median/range, worst RSS, five direct crates from `tomllib`, and physical non-test Rust lines before each `#[cfg(test)]` boundary. It reads fixture digests/config/loss/collapse/retrieval from generated artifacts and emits every value into `performance.json` and `docs/PERF.md`; it never carries scratch generation metrics forward. The raw JSON keys are exactly `source_commit`, `release_binary_sha256`, `release_binary_bytes`, `warmup`, `measured`, `median_wall_seconds`, `worst_rss_mib`, `direct_runtime_crates`, and `non_test_rust_loc`, plus environment/fixtures/evaluation/artifact-size records.
+After the clean-HEAD check, the harness itself runs `CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline` and measures only canonical `target/release/jepa-encoder`; no arbitrary binary argument is accepted. If direct namespace creation is denied, probe `sudo -n unshare -n true` once and use `sudo -n unshare`; if both fail, abort before timing. The harness records exact `git rev-parse HEAD`, clean-tree check result, binary SHA-256/size, `rustc --version`, OS/CPU, all 11 wall/RSS values, measured-only median/range, worst RSS, five direct crates from `tomllib`, and physical non-test Rust lines before each `#[cfg(test)]` boundary. It reads fixture digests/config/loss/collapse/retrieval from generated artifacts and emits every value into `performance.json` and `docs/PERF.md`; it never carries scratch generation metrics forward. The raw JSON keys are exactly `source_commit`, `release_binary_sha256`, `release_binary_bytes`, `warmup`, `measured`, `median_wall_seconds`, `worst_rss_mib`, `direct_runtime_crates`, and `non_test_rust_loc`, plus environment/fixtures/evaluation/artifact-size records.
 
 README documents only `run`, `encode`, default `out`/32, strict errors, offline fetch/test commands, `JEPA_ENCODER_UNSHARE_SUDO=1`, artifact schema, no generation/resume, toy partition/protocol, and claim limits.
 
@@ -1959,14 +1959,9 @@ Expected: every gate PASS and empty status. Independent spec/quality reviewers m
 
 ```bash
 cd /root/composable-slm-kit/.worktrees/jepa-encoder/implementations/jepa-encoder
-COMMIT="$(git rev-parse HEAD)"
-test -z "$(git status --porcelain)"
-CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline
-sha256sum target/release/jepa-encoder
-stat -c '%s bytes' target/release/jepa-encoder
-python3 scripts/benchmark.py --binary target/release/jepa-encoder
+python3 scripts/benchmark.py
 ```
-Expected: binary identity printed before 11 runs; harness performs one warmup then ten fresh 32-step network-isolated GNU-time runs and writes every wall time and maximum RSS. Raw path includes the printed 40-character commit.
+Expected: the harness verifies clean HEAD, performs the controlled locked/offline release build, and prints canonical binary identity before 11 runs; it performs one warmup then ten fresh 32-step network-isolated GNU-time runs and writes every wall time and maximum RSS. Raw path includes the printed 40-character commit.
 
 - [ ] **Step 3: Validate every raw measurement and enforce blocking design budgets**
 
@@ -1991,7 +1986,8 @@ assert performance['release_binary_bytes'] == binary.stat().st_size
 assert performance['median_wall_seconds'] <= 5.0
 assert performance['worst_rss_mib'] <= 64.0
 assert performance['release_binary_bytes'] <= 32 * 1024 * 1024
-assert performance['direct_runtime_crates'] == 5
+assert len(performance['direct_runtime_crates']) == 5
+assert performance['direct_runtime_crates'] == ['candle-core', 'safetensors', 'serde', 'serde_json', 'sha2']
 outcomes = {
     'canonical_run_median_seconds': 'pass',
     'worst_canonical_run_rss_mib': 'pass',
@@ -2223,7 +2219,8 @@ assert all(run['exit_code'] == 0 for run in performance['measured'])
 assert performance['median_wall_seconds'] <= 5.0
 assert performance['worst_rss_mib'] <= 64.0
 assert performance['release_binary_bytes'] <= 32 * 1024 * 1024
-assert performance['direct_runtime_crates'] == 5
+assert len(performance['direct_runtime_crates']) == 5
+assert performance['direct_runtime_crates'] == ['candle-core', 'safetensors', 'serde', 'serde_json', 'sha2']
 binary_sha = hashlib.sha256(binary.read_bytes()).hexdigest()
 assert binary_sha == performance['release_binary_sha256']
 assert binary.stat().st_size == performance['release_binary_bytes']

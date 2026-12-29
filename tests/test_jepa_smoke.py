@@ -8,6 +8,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
+
+from tools import generate_site
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +37,69 @@ class JepaBenchmarkContractTests(unittest.TestCase):
         labels = [metric["label"] for metric in module.METRICS]
         self.assertEqual(len(labels), 5)
         self.assertNotIn("Four-token generation median", labels)
+
+    def test_actual_renderer_output_satisfies_site_parser_contract(self) -> None:
+        run = {
+            "exit_code": 0,
+            "wall_seconds": 0.42,
+            "maximum_rss_kib": 15616,
+            "stdout_sha256": "a" * 64,
+            "stderr_sha256": "b" * 64,
+        }
+        record = {
+            "source_commit": "c" * 40,
+            "release_binary_sha256": "d" * 64,
+            "release_binary_bytes": 4_100_000,
+            "warmup": {"name": "warmup", **run},
+            "measured": [{"name": f"run-{index:02d}", **run} for index in range(1, 11)],
+            "median_wall_seconds": 0.42,
+            "worst_rss_mib": 15.25,
+            "direct_runtime_crates": [
+                "candle-core", "safetensors", "serde", "serde_json", "sha2",
+            ],
+            "non_test_rust_loc": 2106,
+            "environment": {"benchmark_started_utc": "2026-12-29T00:00:00+00:00"},
+            "fixtures": {},
+            "evaluation": {},
+            "artifact_sizes": {},
+        }
+        rendered = module.render_performance(
+            record, Path("/var/tmp/composable-slm-jepa-" + "c" * 40)
+        )
+        evidence = generate_site.parse_perf(
+            rendered,
+            "implementations/jepa-encoder/docs/PERF.md",
+            "jepa-encoder",
+        )
+        self.assertEqual(evidence["benchmark_source_commit"], "c" * 40)
+        self.assertEqual(evidence["release_binary_sha256"], "d" * 64)
+        self.assertEqual(evidence["recorded_date"], "2026-12-29")
+        self.assertEqual(evidence["outcomes"]["non_test_rust_loc"], "miss")
+
+    def test_release_build_is_canonical_locked_offline_and_thread_limited(self) -> None:
+        with mock.patch.object(module.subprocess, "run") as run:
+            binary = module.build_release_binary()
+        self.assertEqual(binary, (module.CRATE / "target/release/jepa-encoder").resolve())
+        arguments = run.call_args
+        self.assertEqual(
+            arguments.args[0],
+            ["cargo", "build", "--release", "--locked", "--offline"],
+        )
+        self.assertEqual(arguments.kwargs["cwd"], module.CRATE)
+        self.assertTrue(arguments.kwargs["check"])
+        self.assertEqual(arguments.kwargs["env"]["CARGO_BUILD_JOBS"], "2")
+        self.assertEqual(arguments.kwargs["env"]["OMP_NUM_THREADS"], "2")
+
+    def test_arbitrary_supplied_binary_cannot_acquire_head_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            stale = Path(directory) / "stale-or-unrelated-binary"
+            stale.write_bytes(b"not a canonical release build")
+            stale.chmod(0o755)
+            with mock.patch.object(module, "benchmark") as benchmark:
+                with self.assertRaises(SystemExit) as raised:
+                    module.main(["--binary", str(stale)])
+        self.assertEqual(raised.exception.code, 2)
+        benchmark.assert_not_called()
 
     def test_non_test_loc_excludes_nested_rust_test_modules(self) -> None:
         source = ROOT / "implementations/jepa-encoder/src"
@@ -76,6 +142,57 @@ class JepaSmokeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 42, result.stderr + result.stdout)
         self.assertIn("injected JEPA namespace denial", result.stderr)
         self.assertIn("failed to establish native network isolation", result.stderr)
+
+    def test_optimized_smoke_rejects_deliberately_incorrect_controlled_output(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            tools = Path(directory)
+            fake_cargo = tools / "cargo"
+            fake_cargo.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            fake_cargo.chmod(0o755)
+            fake_binary = tools / "fake-jepa"
+            fake_binary.write_text(
+                """#!/usr/bin/env python3
+import json
+from pathlib import Path
+import sys
+
+if sys.argv[1] == "run":
+    out = Path(sys.argv[sys.argv.index("--output") + 1])
+    out.mkdir(parents=True)
+    summary = {"steps": 32, "environment": {"device": "cpu"}}
+    evaluation = {
+        "parameter_counts": {"total": 6016, "trainable": 3096},
+        "loss_records": [],
+        "retrieval": {"accepted": True, "chance": 0.5},
+        "collapse": {},
+    }
+    (out / "summary.json").write_text(json.dumps(summary))
+    (out / "evaluation.json").write_text(json.dumps(evaluation))
+    print(json.dumps({"deliberately": "incorrect controlled output"}))
+else:
+    print(json.dumps({"dimension": 8, "embedding": [0.0] * 8}))
+""",
+                encoding="utf-8",
+            )
+            fake_binary.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = f"{tools}:{env['PATH']}"
+            env["JEPA_NETWORK_NAMESPACE"] = "1"
+            env["JEPA_PARENT_NETNS"] = "net:[controlled-parent]"
+            env["JEPA_BIN"] = str(fake_binary)
+            env["PYTHONOPTIMIZE"] = "1"
+            result = subprocess.run(
+                ["bash", "scripts/smoke.sh"],
+                cwd=ROOT / "implementations/jepa-encoder",
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn('"status": "ok"', result.stdout)
+        self.assertIn("run command output does not match summary", result.stderr)
 
     def test_jepa_smoke_rejects_missing_or_unchanged_namespace(self) -> None:
         current = os.readlink("/proc/self/ns/net")

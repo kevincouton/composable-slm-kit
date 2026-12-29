@@ -79,15 +79,17 @@ identity and a denied outbound connection before its locked offline build.
 
 ## Reproducible benchmark harness
 
-After correctness is established, build the release binary at a clean exact commit and run:
+After correctness is established, run the harness at a clean exact commit:
 
 ```sh
-CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline
-python3 scripts/benchmark.py --binary target/release/jepa-encoder
+python3 scripts/benchmark.py
 ```
 
-The harness requires GNU time and refuses a dirty or changed HEAD. It records the exact
-commit and release-binary SHA-256/size, probes direct `unshare -n` once and then one
+The harness requires GNU time and refuses a dirty or changed HEAD. After the initial clean-HEAD
+check, it performs `CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline`
+and measures only the resulting canonical `target/release/jepa-encoder`; arbitrary supplied
+binaries are not accepted. It prints the exact commit and release-binary SHA-256/size before
+timing, then probes direct `unshare -n` once and one
 `sudo -n unshare -n true` fallback if needed, and aborts before timing if neither works.
 It executes one warmup plus ten measured fresh 32-step runs with `OMP_NUM_THREADS=2` and
 `CARGO_BUILD_JOBS=2`. Raw evidence is retained under

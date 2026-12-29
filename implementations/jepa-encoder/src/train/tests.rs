@@ -2,7 +2,7 @@ use super::{AdamW, batch_loss, global_norm_and_scale, mse, train, update_target}
 use crate::{
     Config,
     data::{JepaRecord, Span, Split},
-    model::{Jepa, TargetEncoder},
+    model::Jepa,
 };
 use candle_core::{Device, Tensor, backprop::GradStore};
 use std::collections::BTreeMap;
@@ -66,10 +66,6 @@ fn bundled_jepa() -> Vec<JepaRecord> {
     crate::data::load_bundled().unwrap().0
 }
 
-fn tensor_map(target: &TargetEncoder) -> BTreeMap<String, Tensor> {
-    target.named_tensors()
-}
-
 fn trainable_gradients(model: &Jepa, backward: &GradStore) -> BTreeMap<String, Tensor> {
     model
         .named_parameters()
@@ -89,7 +85,17 @@ fn target_has_no_gradient_and_ema_endpoints_are_exact() {
         for tensor in model.target.named_tensors().values() {
             assert!(backward.get(tensor).is_none(), "target received a gradient");
         }
-        let before = tensor_map(&model.target);
+        let before: BTreeMap<String, Vec<f32>> = model
+            .target
+            .named_tensors()
+            .into_iter()
+            .map(|(name, tensor)| {
+                (
+                    name,
+                    tensor.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
+                )
+            })
+            .collect();
         let gradients = trainable_gradients(&model, &backward);
         AdamW::new(&model, 0.003)
             .unwrap()
@@ -101,10 +107,14 @@ fn target_has_no_gradient_and_ema_endpoints_are_exact() {
             let context_name = name.strip_prefix("target.").unwrap();
             let old = &before[&name];
             let context = context_parameters[context_name].as_tensor();
-            let expected = if ema == 1.0 { old } else { context };
+            let expected = if ema == 1.0 {
+                old.clone()
+            } else {
+                context.flatten_all().unwrap().to_vec1::<f32>().unwrap()
+            };
             assert_eq!(
                 target.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
-                expected.flatten_all().unwrap().to_vec1::<f32>().unwrap()
+                expected
             );
         }
     }

@@ -80,25 +80,63 @@ import math
 from pathlib import Path
 import sys
 
+def check(condition, message):
+    if not condition:
+        print(f"smoke: error: artifact validation failed: {message}", file=sys.stderr)
+        raise SystemExit(1)
+
+
 root = Path(sys.argv[1])
 out = root / "out"
 summary = json.loads((out / "summary.json").read_text())
 report = json.loads((out / "evaluation.json").read_text())
 encoded = json.loads((root / "encode.json").read_text())
-assert json.loads((root / "run-command.json").read_text()) == summary
-assert summary["steps"] == 32 and summary["environment"]["device"] == "cpu"
-assert report["parameter_counts"] == {"total": 6016, "trainable": 3096}
-assert report["parameter_counts"]["total"] - report["parameter_counts"]["trainable"] == 2920
-assert len(report["loss_records"]) == 32
-assert all(math.isfinite(record["loss"]) for record in report["loss_records"])
-assert report["retrieval"]["accepted"] is True
-assert report["retrieval"]["chance"] == 0.5
-assert all(report["collapse"][name]["passes"] for name in ("context", "target", "predicted"))
-assert summary["artifacts"]["checkpoint"]["sha256"] == hashlib.sha256((out / "jepa.safetensors").read_bytes()).hexdigest()
-assert summary["artifacts"]["evaluation"]["sha256"] == hashlib.sha256((out / "evaluation.json").read_bytes()).hexdigest()
-assert encoded["dimension"] == 8 and len(encoded["embedding"]) == 8
-assert all(math.isfinite(x) for x in encoded["embedding"])
-assert not list(out.rglob("*.tmp"))
+check(
+    json.loads((root / "run-command.json").read_text()) == summary,
+    "run command output does not match summary",
+)
+check(
+    summary.get("steps") == 32 and summary.get("environment", {}).get("device") == "cpu",
+    "canonical step count or CPU device mismatch",
+)
+check(
+    report.get("parameter_counts") == {"total": 6016, "trainable": 3096},
+    "parameter counts mismatch",
+)
+check(
+    report["parameter_counts"]["total"] - report["parameter_counts"]["trainable"] == 2920,
+    "target parameter count mismatch",
+)
+check(len(report.get("loss_records", [])) == 32, "loss record count mismatch")
+check(
+    all(math.isfinite(record["loss"]) for record in report["loss_records"]),
+    "non-finite loss record",
+)
+check(report.get("retrieval", {}).get("accepted") is True, "retrieval was not accepted")
+check(report["retrieval"].get("chance") == 0.5, "chance accuracy mismatch")
+check(
+    all(
+        report.get("collapse", {}).get(name, {}).get("passes") is True
+        for name in ("context", "target", "predicted")
+    ),
+    "collapse gate failure",
+)
+check(
+    summary["artifacts"]["checkpoint"]["sha256"]
+    == hashlib.sha256((out / "jepa.safetensors").read_bytes()).hexdigest(),
+    "checkpoint digest mismatch",
+)
+check(
+    summary["artifacts"]["evaluation"]["sha256"]
+    == hashlib.sha256((out / "evaluation.json").read_bytes()).hexdigest(),
+    "evaluation digest mismatch",
+)
+check(
+    encoded.get("dimension") == 8 and len(encoded.get("embedding", [])) == 8,
+    "encoded embedding dimension mismatch",
+)
+check(all(math.isfinite(x) for x in encoded["embedding"]), "non-finite encoded embedding")
+check(not list(out.rglob("*.tmp")), "temporary artifact remains")
 print(json.dumps({
     "status": "ok",
     "network": "disabled",

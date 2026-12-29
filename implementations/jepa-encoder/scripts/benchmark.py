@@ -20,6 +20,7 @@ from typing import Any
 
 
 CRATE = Path(__file__).resolve().parents[1]
+RELEASE_BUILD_COMMAND = ["cargo", "build", "--release", "--locked", "--offline"]
 UNSHARE = ["unshare"]
 METRICS = (
     {"label": "Canonical run median", "target": "≤5 s"},
@@ -93,6 +94,17 @@ def clean_head(expected: str | None = None) -> str:
     if expected is not None and commit != expected:
         raise RuntimeError(f"source HEAD changed during measurement: {expected} -> {commit}")
     return commit
+
+
+def build_release_binary() -> Path:
+    """Build the only binary eligible for current-HEAD performance evidence."""
+    subprocess.run(
+        RELEASE_BUILD_COMMAND,
+        cwd=CRATE,
+        env={**os.environ, "CARGO_BUILD_JOBS": "2", "OMP_NUM_THREADS": "2"},
+        check=True,
+    )
+    return (CRATE / "target/release/jepa-encoder").resolve()
 
 
 def probe(command: list[str]) -> dict[str, Any]:
@@ -237,14 +249,16 @@ def render_performance(record: dict[str, Any], raw_root: Path) -> str:
     lines = [
         "# Observed JEPA native workflow evidence",
         "",
+        f"Date: {datetime.fromisoformat(record['environment']['benchmark_started_utc']).date().isoformat()}.",
+        "",
         "These are measurements of the bundled original toy fixture and fixed protocol only. "
         "They are not general representation-quality, sample-efficiency, safety, production-readiness, "
         "or superiority claims.",
         "",
         "## Exact source and environment",
         "",
-        f"- Benchmark source commit: `{record['source_commit']}`.",
-        f"- Release binary SHA-256: `{record['release_binary_sha256']}`.",
+        f"- **Benchmark source commit:** `{record['source_commit']}`.",
+        f"- **Release binary SHA-256:** `{record['release_binary_sha256']}`.",
         f"- Raw evidence root: `{raw_root}`.",
         "- The exact HEAD and a clean source tree were verified before timing and again before rendering.",
         "- One warmup and ten measured runs used fresh 32-step output directories, GNU time, "
@@ -327,13 +341,25 @@ def write_json(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def benchmark(binary: Path) -> tuple[Path, Path]:
+def benchmark() -> tuple[Path, Path]:
     source_commit = clean_head()
-    binary = binary.resolve()
+    binary = build_release_binary()
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise RuntimeError(f"release binary is missing or not executable: {binary}")
     binary_sha256 = sha256_file(binary)
     binary_bytes = binary.stat().st_size
+    print(
+        json.dumps(
+            {
+                "source_commit": source_commit,
+                "release_binary": str(binary),
+                "release_binary_sha256": binary_sha256,
+                "release_binary_bytes": binary_bytes,
+            },
+            sort_keys=True,
+        ),
+        flush=True,
+    )
     started = datetime.now(timezone.utc).isoformat()
     isolation, probes = probe_isolation()
     UNSHARE[:] = isolation
@@ -419,10 +445,9 @@ def benchmark(binary: Path) -> tuple[Path, Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", required=True, type=Path)
-    arguments = parser.parse_args(argv)
+    parser.parse_args(argv)
     try:
-        raw_path, report_path = benchmark(arguments.binary)
+        raw_path, report_path = benchmark()
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(f"benchmark: error: {error}", file=sys.stderr)
         return 1

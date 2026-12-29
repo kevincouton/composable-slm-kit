@@ -86,6 +86,20 @@ SCRATCH_METRICS = COMMON_METRICS[:1] + (
     ),
 ) + COMMON_METRICS[1:]
 VARIANT_METRICS = {"scratch-toy-dialog": SCRATCH_METRICS, "jepa-encoder": COMMON_METRICS}
+COMMON_BUDGETS = {
+    "canonical_run_median_seconds": 5.0,
+    "worst_canonical_run_rss_mib": 64.0,
+    "release_binary_bytes": 32 * 1024 * 1024,
+    "direct_runtime_crates": 8,
+}
+VARIANT_BUDGETS = {
+    "scratch-toy-dialog": {
+        **COMMON_BUDGETS,
+        "four_token_generation_median_seconds": 0.100,
+        "non_test_rust_loc": 1000,
+    },
+    "jepa-encoder": {**COMMON_BUDGETS, "non_test_rust_loc": 1500},
+}
 
 
 def _measurement(
@@ -148,6 +162,15 @@ def parse_perf(text: str, document: str, implementation_id: str) -> dict[str, An
         key: _measurement(lines, label, value_pattern, convert)
         for key, label, value_pattern, convert in metrics
     }
+    labels = {key: label for key, label, _pattern, _convert in metrics}
+    for key, (value, outcome) in parsed.items():
+        budget = VARIANT_BUDGETS[implementation_id][key]
+        expected = "pass" if value <= budget else "miss"
+        if outcome != expected:
+            raise ValueError(
+                f"PERF.md: {labels[key]} outcome {outcome!r} does not match "
+                f"observed value {value!r} and budget {budget!r} (expected {expected!r})"
+            )
     return {
         "implementation_id": implementation_id,
         "document": document,

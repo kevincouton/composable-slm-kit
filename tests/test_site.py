@@ -268,6 +268,43 @@ class SiteDataTests(unittest.TestCase):
             self.assertEqual(evidence["jepa-encoder"]["implementation_id"], "jepa-encoder")
             self.assertEqual(evidence["jepa-encoder"]["outcomes"]["non_test_rust_loc"], "pass")
 
+    def test_outcome_labels_must_match_observed_values_and_canonical_budgets(self) -> None:
+        cases = (
+            ("jepa-encoder", VALID_JEPA_PERF, "Canonical run median", "5.01 s", "pass"),
+            ("scratch-toy-dialog", VALID_PERF, "Four-token generation median", "0.101 s", "pass"),
+            ("jepa-encoder", VALID_JEPA_PERF, "Worst canonical-run RSS", "64.01 MiB", "pass"),
+            (
+                "jepa-encoder", VALID_JEPA_PERF, "Release binary",
+                "33,554,433 bytes (32.00 MiB)", "pass",
+            ),
+            ("jepa-encoder", VALID_JEPA_PERF, "Direct runtime crates", "9", "pass"),
+            ("jepa-encoder", VALID_JEPA_PERF, "Non-test Rust LOC", "2,106", "pass"),
+            ("scratch-toy-dialog", VALID_PERF, "Non-test Rust LOC", "900", "**miss**"),
+        )
+        for implementation_id, valid_perf, label, observed, outcome in cases:
+            with self.subTest(implementation=implementation_id, label=label):
+                perf = replace_measurement_row(valid_perf, label, observed, outcome)
+                with self.assertRaisesRegex(ValueError, "outcome.*budget"):
+                    generate_site.parse_perf(
+                        perf,
+                        f"implementations/{implementation_id}/docs/PERF.md",
+                        implementation_id,
+                    )
+
+    def test_legitimate_jepa_loc_miss_remains_publishable(self) -> None:
+        perf = replace_measurement_row(
+            VALID_JEPA_PERF, "Non-test Rust LOC", "2,106", "**miss**"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            make_two_proven_repository(root, VALID_PERF, perf)
+            data = generate_site.build_data(root)
+        evidence = next(
+            row["evidence"] for row in data["blueprints"] if row["id"] == "jepa-encoder"
+        )
+        self.assertEqual(evidence["measurements"]["non_test_rust_loc"], 2106)
+        self.assertEqual(evidence["outcomes"]["non_test_rust_loc"], "miss")
+
     def test_only_anchored_full_line_perf_labels_are_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
