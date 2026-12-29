@@ -1,23 +1,70 @@
 # composable-slm-kit
 
-> Decide which small language model to build, compose a minimal open-source stack, and inspect an exact-commit native reference pipeline.
+> Decide which small language model or representation experiment to build, compose a minimal open-source stack, and inspect exact-commit native evidence.
 
-The kit defines six blueprints. Only `scratch-toy-dialog` is implemented/proven: a corrected stable Rust + Candle CPU workflow on bundled CC0 toy fixtures. The other five, including planned non-generative `jepa-encoder`, have no observed runtime evidence. `verify --smoke` on a planned blueprint exits 4 (`implementation not available`). Toy metrics are mechanics evidence, not model quality.
+Kit version 0.2.0 defines six blueprints. Two are implemented/proven: the stable Rust +
+Candle `scratch-toy-dialog` generator and the non-generative `jepa-encoder` representation
+reference. The other four blueprints are planned and have null evidence. `verify --smoke`
+on a planned blueprint exits 4 (`implementation not available`). Toy metrics are mechanics
+evidence, not model quality, general representation quality, safety, sample-efficiency,
+production-readiness, or superiority claims.
 
 ## Project site and source data
 
-- [Project overview](https://kevincouton.github.io/composable-slm-kit/): six blueprint cards, the 9-layer component catalog, accessible filtering, and exact-commit native evidence.
-- [Joined catalog data](https://kevincouton.github.io/composable-slm-kit/data.json): deterministic output from `tools/generate_site.py`, including null evidence for every planned blueprint.
+- [Project overview](https://kevincouton.github.io/composable-slm-kit/): six blueprint cards, the 9-layer component catalog, accessible filtering, and exact-commit evidence for both proven references.
+- [Joined catalog data](https://kevincouton.github.io/composable-slm-kit/data.json): deterministic output from `tools/generate_site.py`, with six scratch metrics, five JEPA metrics, and null evidence for all four planned blueprints.
 - [Plain-text project summary](https://kevincouton.github.io/composable-slm-kit/llms.txt): this document.
 
-## Repository and native reference
+Catalog components and pairings describe composable decision layers; they are not native
+crate dependencies. Actual Rust dependencies come only from each implementation's
+`Cargo.toml` and committed `Cargo.lock`.
 
-- [GitHub repository](https://github.com/kevincouton/composable-slm-kit): Python 3.12+ standard-library decision CLI `cli/slmcompose.py` plus the Rust native flagship.
-- [Native reference guide](https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/README.md): stable-Rust setup, locked offline tests, network-isolated smoke, and CLI commands.
-- [Observed native evidence](https://github.com/kevincouton/composable-slm-kit/blob/f2ae1241a77feb9552f008bdde0205b69a4cdda7/implementations/scratch-toy-dialog/docs/PERF.md): corrected source and binary provenance, commands, runtimes, memory, artifact sizes, and toy metrics.
+## Repository and native references
+
+- [GitHub repository](https://github.com/kevincouton/composable-slm-kit): Python 3.12+ standard-library decision CLI `cli/slmcompose.py` plus two Rust + Candle native references.
+- [Scratch native guide](https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/scratch-toy-dialog/README.md): byte tokenization, pretraining, SFT, exact resume, held-out evaluation, and cached greedy generation.
+- [Scratch observed evidence](https://github.com/kevincouton/composable-slm-kit/blob/f2ae1241a77feb9552f008bdde0205b69a4cdda7/implementations/scratch-toy-dialog/docs/PERF.md): exact source/binary provenance, commands, runtimes, memory, artifact sizes, and toy metrics.
+- [JEPA native guide](https://github.com/kevincouton/composable-slm-kit/blob/main/implementations/jepa-encoder/README.md): strict raw UTF-8 byte spans, the exercised 32-step `run`, strict checkpoint `encode`, locked offline tests, and network-isolated smoke.
+- [JEPA observed evidence](https://github.com/kevincouton/composable-slm-kit/blob/32dd71d48c419a268dedf1dcd06a5a0609033854/implementations/jepa-encoder/docs/PERF.md): frozen-source and binary provenance, all ten measured runs, evaluation values, five applicable budgets, and the explicit LOC miss.
 - [License](https://github.com/kevincouton/composable-slm-kit/blob/main/LICENSE): MIT for original code and docs; CC0 for bundled original fixture texts.
 
-The corrected benchmark source is commit `f2ae1241a77feb9552f008bdde0205b69a4cdda7`. On the recorded host, ten measured runs followed one warmup: canonical median 2.58 s, standalone four-token generation median 0.05 s, and worst canonical RSS 16.86 MiB. These host-specific measurements do not establish model quality or production readiness.
+Scratch benchmark source is commit `f2ae1241a77feb9552f008bdde0205b69a4cdda7`. Its ten
+measured runs followed one warmup: canonical median 2.58 s, four-token generation median
+0.05 s, and worst canonical RSS 16.86 MiB. Its disclosed 2,729 non-test Rust LOC remains a
+miss. These host-specific measurements do not establish model quality.
+
+JEPA frozen benchmark source is `f5511b6631b1c7348f0368f1a615ce80673f6748`; observed PERF
+commit is `32dd71d48c419a268dedf1dcd06a5a0609033854`; release binary SHA-256 is
+`7b13d59d9e2a0ee702e1f56f29da9f810ec37e9efec40fb8abe06768bb0af7d6`. The canonical
+median is 0.26 s (range 0.24–0.29 s), worst RSS is 5.5625 MiB, binary size is 4,619,328
+bytes, and direct runtime crates number five. The 2,106 non-test Rust LOC value is an
+explicit miss against 1,500; the other four budgets pass. JEPA has exactly five evidence
+metrics and no generation metric. A disclosed miss confined to non-test LOC does not block
+promotion; any other budget miss does.
+
+## JEPA protocol and observed equality
+
+JEPA uses per-target mean squared error (MSE), stop-gradient target embeddings, and
+post-step EMA target updates (`0.99 × previous_target + 0.01 × updated_context`). The model
+has 6,016 total parameters: 3,096 trainable context/predictor parameters and 2,920 target
+parameters. It has `run` and `encode` only, with no generation or resume command.
+
+Context, target, and predicted holdout families require finite values, mean per-dimension
+population variance greater than 1e-6, mean L2 norm greater than 1e-3, and at least two
+unique embeddings. Frozen support/query retrieval uses cosine similarity and first-record
+tie-breaking. Trained accuracy must be greater than or equal to both random initialization
+and chance. Observed trained = random = chance is 0.5 = 0.5 = 0.5, reported as equal, not
+improvement. `evaluation.json` is deterministic; `summary.json` contains timed wall/RSS
+fields excluded from model-artifact determinism comparisons.
+
+Repository Python discovery runs with sockets denied and `JEPA_ENCODER_UNSHARE_SUDO=1`
+available for the explicit namespace fallback. Both native crates use stable Rust,
+`cargo test --locked --offline -- --test-threads=1`, strict Clippy, rustfmt, and fresh
+network-isolated smoke. Native isolation uses direct `unshare -n` or the relevant
+`TOY_SLM_UNSHARE_SUDO=1` / `JEPA_ENCODER_UNSHARE_SUDO=1` non-interactive sudo fallback;
+unavailable isolation fails explicitly. Evidence always names the clean exact benchmark
+source commit and actual binary digest rather than assigning measurements to a later
+promotion commit.
 
 ## Blueprint status
 
@@ -26,4 +73,4 @@ The corrected benchmark source is commit `f2ae1241a77feb9552f008bdde0205b69a4cdd
 - `domain-lora`: blueprint `planned`, manifest `planned`. Adopt instead: Prefer retrieval or an existing domain model when either meets the measured requirement without adaptation.
 - `preference-dpo`: blueprint `planned`, manifest `planned`. Adopt instead: Keep the SFT model or adopt an existing aligned model when preference data or measured benefit is absent.
 - `logit-distillation`: blueprint `planned`, manifest `planned`. Adopt instead: Use the teacher or an existing small model when compatible logits are unavailable or distillation shows no measured benefit.
-- `jepa-encoder`: blueprint `planned`, manifest `planned`. Adopt instead: Adopt an existing text encoder when it meets the measured downstream requirement without a representation-learning experiment.
+- `jepa-encoder`: blueprint `implemented`, manifest `proven`. Adopt instead: Adopt an existing text encoder when it meets the measured downstream requirement without a representation-learning experiment.

@@ -34,7 +34,7 @@
       "archetype": "jepa-encoder",
       "dir": "implementations/jepa-encoder",
       "id": "jepa-encoder",
-      "status": "planned"
+      "status": "proven"
     }
   ],
   "schema_version": 1

@@ -292,8 +292,8 @@
         "conditioning": "Give the predictor positional and target conditioning so each prediction identifies the requested target span or view.",
         "context_encoder": "A small context encoder embeds only the explicit context spans or views.",
         "design_targets": [
-          "Parameter count, context length, batch size, and training steps are design targets to choose before the experiment, not observed values.",
-          "Compute, memory, wall time, and energy budgets are design targets to be measured during any future experiment; no measurement is claimed here."
+          "Parameter count, context length, batch size, and training steps were predeclared design targets; observed parameter counts and configuration are recorded in the exact-commit evidence.",
+          "Compute, memory, wall time, binary size, dependency count, and non-test LOC budgets were predeclared design targets; measured pass/miss outcomes are recorded in implementations/jepa-encoder/docs/PERF.md."
         ],
         "objective": "Optimize latent prediction loss between predictions and stop-gradient target embeddings; this learns latent representations, not token generation.",
         "predictor": "A predictor estimates target embeddings from the context representations.",
@@ -301,25 +301,26 @@
       },
       "generation_boundary": "JEPA is not an autoregressive text generator and does not replace the native scratch-toy-dialog flagship. If text generation is desired later, add a decoder or separate generative objective and evaluate it independently.",
       "hardware_assumptions": [
-        "No hardware, parameter, compute, or runtime result is observed; all budgets are design targets to be measured in a future implementation."
+        "The observed implementation runs on CPU/f32; exact host, thread, runtime, memory, binary, and dependency evidence is recorded in implementations/jepa-encoder/docs/PERF.md."
       ],
       "id": "jepa-encoder",
-      "implementation_status": "planned",
+      "implementation_status": "implemented",
       "minimum_data_schema": {
         "format": "JSONL",
         "jepa_record": {
-          "context_spans": "nonempty half-open [start, end) token spans or explicit views used as context",
-          "target_spans": "nonempty half-open [start, end) token spans or explicit views to predict, disjoint from context",
+          "context_spans": "nonempty half-open [start, end) raw UTF-8 byte spans or explicit views used as context",
+          "target_spans": "nonempty half-open [start, end) raw UTF-8 byte spans or explicit views to predict, disjoint from context",
           "text": "non-empty source text"
         }
       },
       "prerequisites": [
-        "A versioned tokenizer and deterministic mapping from text to explicit context/target token spans or views.",
+        "A versioned raw UTF-8 byte tokenizer and deterministic mapping from text to explicit context/target byte spans or views.",
         "A context encoder, predictor, stop-gradient EMA target encoder, and latent prediction objective with recorded configurations.",
         "A held-out downstream task and fixed collapse diagnostics defined before training."
       ],
       "required_fixtures": [
-        "data/jepa.jsonl"
+        "data/jepa.jsonl",
+        "data/retrieval.jsonl"
       ],
       "required_layers": {
         "artifacts": [

@@ -37,9 +37,10 @@ and each native implementation remain separately testable.
 9. **Explicit compatibility.** Require tokenizer fingerprint, template version,
    model configuration, stage, and parent lineage to match. SFT must reject a
    missing, null, or changed parent before optimization.
-10. **Exact resume.** Checkpoint only at synchronized optimizer boundaries. Persist
-    model, optimizer, scheduler, cursors, data-order digest, accumulation state, and
-    owned RNG state/position. Prove uninterrupted and resumed CPU final states equal.
+10. **Exact scratch resume.** Checkpoint only at synchronized optimizer boundaries.
+    Persist model, optimizer, scheduler, cursors, data-order digest, accumulation state,
+    and owned RNG state/position. Prove uninterrupted and resumed CPU final states equal.
+    JEPA intentionally persists no optimizer state and has no resume command.
 11. **Honest evaluation.** Use held-out documents, exact supervised-token weighting,
     overflow-safe perplexity, fixed prompts/settings, raw token IDs, and environment
     records. Toy results are smoke evidence only.
@@ -54,34 +55,74 @@ and each native implementation remain separately testable.
 15. **Clean delivery.** Inspect the diff, run whitespace/static checks, execute every
     root quick-start command, and leave generated outputs outside the commit.
 
+## JEPA evaluation and promotion gate
+
+JEPA optimizes per-target mean squared error (MSE) between conditioned predictions and
+stop-gradient target embeddings. Target parameters receive no gradients and use only
+post-step EMA: `target = 0.99 × previous_target + 0.01 × updated_context`. Loss alone is
+not acceptance evidence. Context, target, and predicted holdout families must all contain
+finite values, have mean per-dimension population variance greater than `1e-6`, mean L2
+norm greater than `1e-3`, and at least two unique embeddings after six-decimal rounding.
+
+Frozen support/query retrieval uses cosine similarity with first-record tie-breaking and
+held-out queries. Trained accuracy must be greater than or equal to both the
+random-initialization and chance baselines. Equality is reported as equality, not
+improvement. The observed 0.5 trained = 0.5 random = 0.5 chance result satisfies only
+that toy acceptance gate. `evaluation.json` is the deterministic protocol record;
+`summary.json` is the timed run record and its wall-time/RSS fields are excluded from
+model-artifact determinism comparisons. JEPA has no generation metric.
+
+Promotion requires every correctness, evaluation, and exact-commit evidence gate plus the
+applicable median, RSS, binary-size, and direct-runtime-crate budgets. The frozen benchmark
+source is `f5511b6631b1c7348f0368f1a615ce80673f6748`; the observed PERF document was added
+by `32dd71d48c419a268dedf1dcd06a5a0609033854`. The measured 0.26 s median, 5.5625 MiB
+worst RSS, 4,619,328-byte release binary, and five direct crates pass. The observed 2,106
+non-test Rust LOC is a **miss** against 1,500. Following the flagship precedent, a
+disclosed miss confined to non-test Rust LOC does not block promotion. Any other
+performance-budget miss blocks promotion. Never hide or relabel any pass/miss, and keep
+the observed value in PERF, catalog/Pages evidence, and release notes.
+
 ## Complete recorded gate
 
 From the repository root, after `cargo fetch --locked` has populated the native crate
 cache:
 
 ```sh
-python scripts/quality_gate.py
-unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s tests -v
+python3 scripts/quality_gate.py
+unshare -n env OMP_NUM_THREADS=2 JEPA_ENCODER_UNSHARE_SUDO=1 PYTHONPATH="$PWD/tests" python3 -m unittest discover -s tests -v
+(cd implementations/scratch-toy-dialog && cargo fmt --check)
+(cd implementations/scratch-toy-dialog && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo clippy --locked --offline -- -D warnings)
 (cd implementations/scratch-toy-dialog && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)
+(cd implementations/jepa-encoder && cargo fmt --check)
+(cd implementations/jepa-encoder && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo clippy --locked --offline -- -D warnings)
+(cd implementations/jepa-encoder && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)
 bash implementations/scratch-toy-dialog/scripts/smoke.sh
+bash implementations/jepa-encoder/scripts/smoke.sh
 ```
 
 CI uses the Python socket guard for Python processes and mandatory direct or sudo
 `unshare` namespaces for native execution; its locked dependency fetch is separate from
-offline native test steps. A release is ready only when the
-repository and native suites, repository validation, standalone smoke, quick-start
-verification, and manual editorial review all pass. The smoke validates final native
-artifacts, metrics, environment/RSS fields, and deterministic generation, then removes
-its temporary outputs.
+offline native test steps. If direct namespace creation is denied, the explicit fallback
+variables are `TOY_SLM_UNSHARE_SUDO=1` and `JEPA_ENCODER_UNSHARE_SUDO=1`; unavailable
+isolation fails rather than skipping or running unisolated. A release is ready only when
+the repository and both native suites, repository validation, both standalone smokes,
+quick-start verification, deterministic site generation, and manual editorial review all
+pass. Scratch smoke validates final native artifacts, metrics, environment/RSS fields, and
+deterministic generation. JEPA smoke validates strict artifacts, 32 steps, parameter counts,
+collapse/retrieval acceptance, and encoding. Both remove temporary outputs.
 
 ## Evidence and release discipline
 
-The observed environment, exact commands, runtimes, test counts, and toy metrics are
-in the reference [PERF record](scratch-toy-dialog/docs/PERF.md). Those numbers apply
-only to that recorded environment and bundled-fixture smoke run.
+The observed environments, exact commands, runtimes, test counts, and toy metrics are
+in the scratch [PERF record](scratch-toy-dialog/docs/PERF.md) and JEPA
+[PERF record](jepa-encoder/docs/PERF.md). Those numbers apply only to each recorded
+environment and bundled-fixture protocol. Benchmark provenance names the clean frozen
+source commit and binary SHA-256; a later documentation or promotion commit never
+reassigns measurements to itself. Generated `docs/data.json` must preserve each variant's
+own exact-commit evidence and all pass/miss labels.
 
 A blueprint becomes implemented/proven only with its implementation directory,
 manifest entry, passing tests, nonempty observed `PERF.md`, and a verified smoke
-script. Planned status remains explicit. Release review must also compare prose and
-quick-start commands with observed behavior; JSON consistency alone cannot prove
-editorial accuracy or model quality.
+script. The other four planned blueprints retain null evidence. Release review must also
+compare prose and quick-start commands with observed behavior; JSON consistency alone
+cannot prove editorial accuracy or model quality.

@@ -193,6 +193,7 @@ class CatalogTests(unittest.TestCase):
         cls.manifest = load_json("implementations/manifest.json")
 
     def test_component_ids_are_unique_and_cover_every_initial_layer(self) -> None:
+        self.assertEqual(self.catalog["kit_version"], "0.2.0")
         components = self.catalog["components"]
         ids = [component["id"] for component in components]
         self.assertEqual(len(ids), len(set(ids)))
@@ -231,7 +232,7 @@ class CatalogTests(unittest.TestCase):
         for blueprint in blueprints:
             with self.subTest(blueprint=blueprint["id"]):
                 self.assertTrue(required <= blueprint.keys())
-                expected_status = "implemented" if blueprint["id"] == "scratch-toy-dialog" else "planned"
+                expected_status = "implemented" if blueprint["id"] in {"scratch-toy-dialog", "jepa-encoder"} else "planned"
                 self.assertEqual(blueprint["implementation_status"], expected_status)
                 self.assertTrue(blueprint["adopt_instead"])
                 self.assertTrue(blueprint["required_fixtures"])
@@ -254,23 +255,23 @@ class CatalogTests(unittest.TestCase):
         for blueprint in self.blueprints["archetypes"]:
             entry = by_archetype[blueprint["id"]]
             with self.subTest(blueprint=blueprint["id"]):
-                expected_status = "proven" if blueprint["id"] == "scratch-toy-dialog" else "planned"
+                expected_status = "proven" if blueprint["id"] in {"scratch-toy-dialog", "jepa-encoder"} else "planned"
                 self.assertEqual(entry["status"], expected_status)
                 self.assertEqual(
                     entry["dir"], f"implementations/{blueprint['id']}"
                 )
 
 
-    def test_jepa_blueprint_is_decision_only_representation_learning(self) -> None:
+    def test_jepa_blueprint_is_proven_representation_learning(self) -> None:
         blueprints = {item["id"]: item for item in self.blueprints["archetypes"]}
         self.assertIn("jepa-encoder", blueprints)
         blueprint = blueprints["jepa-encoder"]
-        self.assertEqual(blueprint["implementation_status"], "planned")
+        self.assertEqual(blueprint["implementation_status"], "implemented")
         manifest_entry = next(
             item for item in self.manifest["implementations"]
             if item["archetype"] == "jepa-encoder"
         )
-        self.assertEqual(manifest_entry["status"], "planned")
+        self.assertEqual(manifest_entry["status"], "proven")
 
         design = blueprint["experiment_design"]
         self.assertIn("context encoder", design["context_encoder"].lower())
@@ -378,7 +379,7 @@ class ScaffoldTests(unittest.TestCase):
             "domain-lora": {"data/domain.jsonl"},
             "preference-dpo": {"data/preferences.jsonl"},
             "logit-distillation": {"data/distillation.jsonl"},
-            "jepa-encoder": {"data/jepa.jsonl"},
+            "jepa-encoder": {"data/jepa.jsonl", "data/retrieval.jsonl"},
         }
         for archetype in sorted(BLUEPRINT_IDS):
             with self.subTest(archetype=archetype):
@@ -396,6 +397,46 @@ class ScaffoldTests(unittest.TestCase):
                     ]
                     self.assertTrue(rows)
                     self.assertTrue(all(isinstance(row, dict) for row in rows))
+
+    def test_jepa_scaffold_has_valid_split_spans_and_two_label_retrieval(self) -> None:
+        result = self.scaffold("jepa-encoder")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        jepa = [
+            json.loads(line)
+            for line in (self.project / "data/jepa.jsonl").read_text(encoding="utf-8").splitlines()
+        ]
+        self.assertEqual(jepa, [{
+            "text": "The sky is blue.", "context_spans": [[4, 7]],
+            "target_spans": [[11, 15]], "split": "train",
+        }])
+        record = jepa[0]
+        encoded = record["text"].encode("utf-8")
+        for start, end in record["context_spans"] + record["target_spans"]:
+            self.assertTrue(0 <= start < end <= len(encoded))
+            encoded[start:end].decode("utf-8")
+        self.assertTrue(all(
+            target_end <= context_start or context_end <= target_start
+            for context_start, context_end in record["context_spans"]
+            for target_start, target_end in record["target_spans"]
+        ))
+
+        retrieval = [
+            json.loads(line)
+            for line in (self.project / "data/retrieval.jsonl").read_text(encoding="utf-8").splitlines()
+        ]
+        self.assertEqual(retrieval, [
+            {"text": "Berry pigment is warm.", "span": [0, 5], "label": "warm", "split": "support"},
+            {"text": "Sky pigment is cool.", "span": [0, 3], "label": "cool", "split": "support"},
+            {"text": "Tomato pigment is warm.", "span": [0, 6], "label": "warm", "split": "query"},
+            {"text": "Ocean pigment is cool.", "span": [0, 5], "label": "cool", "split": "query"},
+        ])
+        self.assertEqual({row["split"] for row in retrieval}, {"support", "query"})
+        self.assertEqual({row["label"] for row in retrieval}, {"warm", "cool"})
+        for row in retrieval:
+            start, end = row["span"]
+            raw = row["text"].encode("utf-8")
+            self.assertTrue(0 <= start < end <= len(raw))
+            raw[start:end].decode("utf-8")
 
     def test_generated_entry_point_delegates_to_pinned_planned_smoke(self) -> None:
         self.assertEqual(self.scaffold("domain-lora").returncode, 0)
@@ -624,6 +665,19 @@ class QualityGateTests(unittest.TestCase):
             entry = next(item for item in manifest["implementations"] if item["id"] == "scratch-toy-dialog")
             entry["status"] = "proven"
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            jepa_entry = next(
+                item for item in manifest["implementations"] if item["id"] == "jepa-encoder"
+            )
+            jepa_implementation = root / jepa_entry["dir"]
+            (jepa_implementation / "docs").mkdir(parents=True)
+            (jepa_implementation / "docs/PERF.md").write_text(
+                "Observed JEPA smoke evidence\n", encoding="utf-8"
+            )
+            (jepa_implementation / "scripts").mkdir()
+            (jepa_implementation / "scripts/smoke.sh").write_text(
+                "#!/usr/bin/env bash\n", encoding="utf-8"
+            )
+
             implementation = root / entry["dir"]
             implementation.mkdir(parents=True)
             with self.assertRaisesRegex(slmcompose.UserError, "quality"):
@@ -702,6 +756,18 @@ class ImplementedSmokeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(result.stdout)
             self.assertEqual(payload["status"], "verified")
+            self.assertEqual(payload["smoke"], "passed")
+
+    def test_implemented_jepa_smoke_dispatches_to_native_script(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "project"
+            scaffold = run_cli("scaffold", "--archetype", "jepa-encoder", "--name", "my-jepa", "--output", str(project))
+            self.assertEqual(scaffold.returncode, 0, scaffold.stderr)
+            result = run_cli("verify", str(project), "--smoke", timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["status"], "verified")
+            self.assertEqual(payload["archetype"], "jepa-encoder")
             self.assertEqual(payload["smoke"], "passed")
 
 

@@ -152,6 +152,6 @@
       "role": "Serve supported language models with high-throughput inference and an OpenAI-compatible server interface."
     }
   ],
-  "kit_version": "0.1.0",
+  "kit_version": "0.2.0",
   "schema_version": 1
 }

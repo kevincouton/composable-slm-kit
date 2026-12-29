@@ -119,10 +119,15 @@ FIXTURES = {
     },
     "jepa-encoder": {
         "data/jepa.jsonl": [{
-            "text": "The sky is blue.",
-            "context_spans": [[0, 2]],
-            "target_spans": [[2, 4]],
+            "text": "The sky is blue.", "context_spans": [[4, 7]],
+            "target_spans": [[11, 15]], "split": "train",
         }],
+        "data/retrieval.jsonl": [
+            {"text": "Berry pigment is warm.", "span": [0, 5], "label": "warm", "split": "support"},
+            {"text": "Sky pigment is cool.", "span": [0, 3], "label": "cool", "split": "support"},
+            {"text": "Tomato pigment is warm.", "span": [0, 6], "label": "warm", "split": "query"},
+            {"text": "Ocean pigment is cool.", "span": [0, 5], "label": "cool", "split": "query"},
+        ],
     },
 }
 

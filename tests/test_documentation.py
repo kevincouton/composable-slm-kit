@@ -27,6 +27,9 @@ REQUIRED_FILES = (
     "implementations/README.md",
     "implementations/QUALITY.md",
     "implementations/scratch-toy-dialog/README.md",
+    "implementations/jepa-encoder/README.md",
+    "implementations/jepa-encoder/docs/PERF.md",
+    "implementations/jepa-encoder/data/PROVENANCE.md",
     ".github/workflows/tests.yml",
 )
 MARKDOWN_FILES = (
@@ -39,6 +42,9 @@ MARKDOWN_FILES = (
     "implementations/scratch-toy-dialog/README.md",
     "implementations/scratch-toy-dialog/docs/PERF.md",
     "implementations/scratch-toy-dialog/data/PROVENANCE.md",
+    "implementations/jepa-encoder/README.md",
+    "implementations/jepa-encoder/docs/PERF.md",
+    "implementations/jepa-encoder/data/PROVENANCE.md",
 )
 
 
@@ -132,6 +138,8 @@ class ReleaseDocumentationTests(unittest.TestCase):
         self.assertIn("checkpoint_sha256", evaluation)
         self.assertIn("SHA-256", evaluation)
         self.assertIn("TOY_SLM_UNSHARE_SUDO=1", evaluation)
+        self.assertIn("JEPA_ENCODER_UNSHARE_SUDO=1", evaluation)
+        self.assertIn("(cd implementations/jepa-encoder && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)", evaluation)
         self.assertRegex(evaluation, r"(?i)fail(?:s|ure).*namespace|namespace.*fail(?:s|ure)")
         self.assertNotIn("GitHub Actions does not depend on `unshare`", evaluation)
         self.assertNotIn("discover -s implementations/scratch-toy-dialog/tests", evaluation)
@@ -139,6 +147,8 @@ class ReleaseDocumentationTests(unittest.TestCase):
         quality = " ".join(read("implementations/QUALITY.md").split())
         self.assertRegex(quality, r"(?i)sitecustomize.*does not isolate native")
         self.assertRegex(quality, r"(?i)direct or sudo")
+        self.assertIn("JEPA_ENCODER_UNSHARE_SUDO=1", quality)
+        self.assertIn("(cd implementations/jepa-encoder && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)", quality)
         self.assertNotIn("where permitted", quality)
 
         native = " ".join(read("implementations/scratch-toy-dialog/README.md").split())
@@ -146,6 +156,41 @@ class ReleaseDocumentationTests(unittest.TestCase):
         self.assertRegex(native, r"(?i)direct or sudo")
         self.assertRegex(native, r"(?i)unavailable.*fail|fail.*unavailable")
         self.assertNotIn("where the host permits", native)
+
+    def test_jepa_promotion_docs_record_protocol_limits_and_exact_evidence(self) -> None:
+        evaluation = " ".join(read("docs/evaluation-and-reproducibility.md").split())
+        for required in (
+            "mean squared error", "stop-gradient", "post-step EMA",
+            "0.99 × previous_target + 0.01 × updated_context",
+            "greater than `1e-6`", "greater than `1e-3`",
+            "at least two unique embeddings", "support", "query",
+            "greater than or equal to both", "Equality is reported as equality, not improvement",
+            "evaluation.json", "summary.json", "deterministic", "timed",
+            "f5511b6631b1c7348f0368f1a615ce80673f6748", "2,106", "miss",
+        ):
+            self.assertIn(required, evaluation)
+        self.assertIn("JEPA_ENCODER_UNSHARE_SUDO=1", evaluation)
+
+        quality = " ".join(read("implementations/QUALITY.md").split())
+        for required in (
+            "median", "RSS", "binary", "direct", "1,500", "2,106",
+            "non-test Rust LOC", "miss", "does not block", "Any other",
+        ):
+            self.assertIn(required, quality)
+
+        llms = " ".join(read("docs/llms.txt").split())
+        for required in (
+            "0.2.0", "jepa-encoder", "implemented", "proven", "MSE",
+            "stop-gradient", "EMA", "0.26 s", "5.5625 MiB", "4,619,328",
+            "2,106", "miss", "0.5", "equal", "no generation",
+        ):
+            self.assertIn(required, llms)
+
+        readme = read("README.md")
+        self.assertIn("target/release/jepa-encoder run --output out --steps 32", readme)
+        self.assertIn("target/release/jepa-encoder encode", readme)
+        self.assertIn("implementations/jepa-encoder/docs/PERF.md", readme)
+        self.assertNotIn("JEPA training/execution", readme)
 
     def test_compute_is_documented_as_a_constraint_not_a_recommendation_rule(self) -> None:
         document = read("docs/problem-discovery.md")

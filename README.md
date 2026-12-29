@@ -1,9 +1,9 @@
 # composable-slm-kit
 
 Decide whether to train a small language model, choose the smallest appropriate
-training stage, and scaffold a project pinned to an exact kit commit. One original,
-CPU-runnable native reference proves the tokenizer → pretrain → SFT → evaluation
-workflow on bundled synthetic fixtures.
+training stage, and scaffold a project pinned to an exact kit commit. Two original,
+CPU-runnable native references prove the tokenizer → pretrain → SFT → evaluation
+workflow and a minimal JEPA span-representation workflow on bundled synthetic fixtures.
 
 This is not a MiniMind fork, a pretrained-model release, or a replacement for
 mature training frameworks. MiniMind supplied conceptual inspiration only; see
@@ -12,8 +12,8 @@ mature training frameworks. MiniMind supplied conceptual inspiration only; see
 ## Implemented versus planned
 
 The decision CLI, catalog, six blueprints, scaffolding, and structural verification
-are implemented. Only `scratch-toy-dialog` has a proven executable implementation.
-The other blueprints are decision guidance, not downloadable pipelines.
+are implemented. `scratch-toy-dialog` and `jepa-encoder` have proven executable
+implementations. The other four blueprints are decision guidance, not downloadable pipelines.
 
 | Blueprint | Blueprint status | Manifest status |
 |---|---|---|
@@ -22,10 +22,10 @@ The other blueprints are decision guidance, not downloadable pipelines.
 | `domain-lora` | planned | planned |
 | `preference-dpo` | planned | planned |
 | `logit-distillation` | planned | planned |
-| `jepa-encoder` | planned | planned |
+| `jepa-encoder` | implemented | proven |
 
-The [implementation matrix](implementations/README.md) links to the reference and
-its measured evidence. The [decision guide](docs/problem-discovery.md) explains
+The [implementation matrix](implementations/README.md) links to both references and
+their measured evidence. The [decision guide](docs/problem-discovery.md) explains
 when adopting an existing model is the smaller and better answer.
 
 ## Quick start
@@ -33,7 +33,7 @@ when adopting an existing model is the smaller and better answer.
 Run the decision commands from the repository root with Python 3.12 or newer. The
 decision CLI uses only the Python standard library and never downloads during
 verification. The final smoke command additionally needs stable Rust and the
-reference's locked crates; fetch those crates before entering an offline environment.
+selected reference's locked crates; fetch those crates before entering an offline environment.
 
 ```sh
 python cli/slmcompose.py diagnose --objective learn --base-model none --data toy --compute cpu
@@ -70,6 +70,22 @@ OMP_NUM_THREADS=2 target/release/toy-slm generate out/sft.safetensors \
 under `./out`. See the [native reference README](implementations/scratch-toy-dialog/README.md)
 for custom output, resume, errors, artifacts, and offline tests.
 
+Run the exercised 32-step JEPA workflow and encode one raw UTF-8 byte span directly
+from its reference directory after fetching and building its locked dependencies:
+
+```sh
+cd implementations/jepa-encoder
+CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo build --release --locked --offline
+OMP_NUM_THREADS=2 target/release/jepa-encoder run --output out --steps 32
+OMP_NUM_THREADS=2 target/release/jepa-encoder encode \
+  out/jepa.safetensors --text "The berry is red." --start 4 --end 9
+```
+
+`jepa-encoder run` writes a strict checkpoint, deterministic evaluation, and timed
+summary under `./out`; `encode` reloads that checkpoint and returns one embedding.
+See the [JEPA native README](implementations/jepa-encoder/README.md) for strict
+errors, artifacts, tests, and the fixed protocol.
+
 ## Decision map
 
 | Objective and available inputs | Recommendation |
@@ -80,25 +96,38 @@ for custom output, resume, errors, artifacts, and offline tests.
 | Domain text plus a compatible base | `domain-lora` (planned) |
 | Chosen/rejected pairs plus an SFT base | `preference-dpo` (planned) |
 | Aligned teacher logits plus compatible tokenizers | `logit-distillation` (planned) |
-| Explicit text spans/views plus a representation-learning goal | `jepa-encoder` (planned) |
+| Explicit text spans/views plus a representation-learning goal | `jepa-encoder` |
 
 The CLI rejects preference optimization without an SFT base and logit distillation
 without aligned logits and tokenizer compatibility. Sequence-level distillation is
 not logit distillation; reasoning-formatted SFT is not reinforcement learning.
 
-### Planned JEPA representation-learning option
+### Implemented JEPA representation-learning reference
 
 JEPA learns latent representations by predicting target embeddings from context. The
-planned `jepa-encoder` blueprint scopes a small text-encoder experiment with a context
-encoder, predictor, stop-gradient EMA target encoder, explicit context/target spans or
-views, latent prediction loss, and positional/target conditioning. It is not an
-autoregressive text generator and does not replace the native `scratch-toy-dialog`
-flagship. Later text generation would require a decoder or separate generative objective.
+implemented/proven `jepa-encoder` reference uses an eight-dimensional context encoder,
+a conditioned predictor with per-target mean squared error (MSE), a stop-gradient target
+encoder, and post-step EMA updates. Explicit raw UTF-8 byte spans identify context and
+target text. It is not an autoregressive text generator and does not replace the native
+`scratch-toy-dialog` flagship. Later text generation would require a decoder or separate
+generative objective.
 
-Latent loss alone is insufficient: the blueprint requires collapse diagnostics using
-embedding variance/statistics and downstream evaluation such as a frozen-encoder linear
-probe or retrieval. Parameter and compute budgets are design targets to be measured,
-not observed results. JEPA does not guarantee better sample efficiency, quality, or speed.
+Latent loss alone is insufficient. The fixed protocol requires finite context, target,
+and predicted holdout embeddings; mean per-dimension population variance greater than
+`1e-6`; mean L2 norm greater than `1e-3`; and at least two unique embeddings per family.
+Frozen support/query retrieval compares trained accuracy with random initialization and
+chance. Acceptance permits equality: the observed trained, random, and chance accuracies
+are all 0.5, reported as equality rather than improvement.
+
+The exercised canonical run uses 32 steps and has 6,016 total parameters: 3,096 trainable
+and 2,920 target parameters. The [observed JEPA PERF record](implementations/jepa-encoder/docs/PERF.md)
+is tied to frozen benchmark source `f5511b6631b1c7348f0368f1a615ce80673f6748` and records
+a 0.26 s median (0.24–0.29 s), 5.5625 MiB worst RSS, a 4,619,328-byte binary, five direct
+runtime crates, and a disclosed 2,106 non-test Rust LOC **miss** against the 1,500-line
+budget. JEPA evidence has exactly five applicable metrics and no generation metric.
+These bundled-fixture results demonstrate toy mechanics only; they do not establish
+general representation quality, sample efficiency, natural-language quality, safety,
+production readiness, speed, or superiority to an existing encoder.
 
 ## Reference scope
 
@@ -110,7 +139,7 @@ Its fixtures demonstrate mechanics only; toy losses and generations are not evid
 of general language ability.
 
 The release excludes LoRA/PEFT execution, DPO/PPO/GRPO execution, logit or sequence
-distillation execution, JEPA training/execution, MoE, multimodality, distributed
+distillation execution, MoE, multimodality, distributed
 training, mixed precision, DeepSpeed, quantization, serving, WebUI, automatic dataset collection, hub downloads,
 and external benchmark claims.
 
@@ -125,10 +154,12 @@ observed on Linux with `unshare -n`. CI loads `tests/sitecustomize.py` through
 tests and smoke require a fresh network namespace through direct or sudo `unshare`.
 
 ```sh
-python scripts/quality_gate.py
-unshare -n env OMP_NUM_THREADS=2 PYTHONPATH="$PWD/tests" python -m unittest discover -s tests -v
+python3 scripts/quality_gate.py
+unshare -n env OMP_NUM_THREADS=2 JEPA_ENCODER_UNSHARE_SUDO=1 PYTHONPATH="$PWD/tests" python3 -m unittest discover -s tests -v
 (cd implementations/scratch-toy-dialog && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)
+(cd implementations/jepa-encoder && CARGO_BUILD_JOBS=2 OMP_NUM_THREADS=2 cargo test --locked --offline -- --test-threads=1)
 bash implementations/scratch-toy-dialog/scripts/smoke.sh
+bash implementations/jepa-encoder/scripts/smoke.sh
 ```
 
 [Quality rules](implementations/QUALITY.md) govern status transitions and proof.
@@ -139,6 +170,7 @@ smoke with locked offline dependencies.
 ## License and data terms
 
 Original code and documentation are MIT-licensed. Bundled original fixture texts
-are CC0-dedicated as recorded in their [provenance](implementations/scratch-toy-dialog/data/PROVENANCE.md).
+are CC0-dedicated as recorded in their [provenance](implementations/scratch-toy-dialog/data/PROVENANCE.md) and
+[JEPA provenance](implementations/jepa-encoder/data/PROVENANCE.md).
 Third-party components, datasets, base models, and generated outputs retain separate
 licenses and usage terms.

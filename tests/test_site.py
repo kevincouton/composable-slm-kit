@@ -320,11 +320,46 @@ class SiteDataTests(unittest.TestCase):
             blueprint for blueprint in data["blueprints"]
             if blueprint["implementation_status"] == "planned"
         ]
-        self.assertEqual(len(planned), 5)
-        self.assertIn("jepa-encoder", {blueprint["id"] for blueprint in planned})
+        self.assertEqual(len(planned), 4)
+        self.assertNotIn("jepa-encoder", {blueprint["id"] for blueprint in planned})
         for blueprint in planned:
             self.assertEqual(blueprint["implementation"]["status"], "planned")
             self.assertIsNone(blueprint["evidence"])
+
+    def test_committed_browser_data_has_both_proven_evidence_objects(self) -> None:
+        data = load("docs/data.json")
+        self.assertEqual(data["kit_version"], "0.2.0")
+        proven = {
+            row["id"]: row["evidence"] for row in data["blueprints"]
+            if row["implementation_status"] == "implemented"
+        }
+        self.assertEqual(set(proven), {"scratch-toy-dialog", "jepa-encoder"})
+        self.assertEqual(len(proven["scratch-toy-dialog"]["measurements"]), 6)
+        self.assertIn(
+            "four_token_generation_median_seconds",
+            proven["scratch-toy-dialog"]["measurements"],
+        )
+        jepa = proven["jepa-encoder"]
+        self.assertEqual(jepa["benchmark_source_commit"], "f5511b6631b1c7348f0368f1a615ce80673f6748")
+        self.assertEqual(jepa["release_binary_sha256"], "7b13d59d9e2a0ee702e1f56f29da9f810ec37e9efec40fb8abe06768bb0af7d6")
+        self.assertEqual(jepa["measurements"], {
+            "canonical_run_median_seconds": 0.26,
+            "worst_canonical_run_rss_mib": 5.5625,
+            "release_binary_bytes": 4619328,
+            "direct_runtime_crates": 5,
+            "non_test_rust_loc": 2106,
+        })
+        self.assertEqual(jepa["outcomes"], {
+            "canonical_run_median_seconds": "pass",
+            "worst_canonical_run_rss_mib": "pass",
+            "release_binary_bytes": "pass",
+            "direct_runtime_crates": "pass",
+            "non_test_rust_loc": "miss",
+        })
+        self.assertNotIn("four_token_generation_median_seconds", jepa["measurements"])
+        planned = [row for row in data["blueprints"] if row["implementation_status"] == "planned"]
+        self.assertEqual(len(planned), 4)
+        self.assertTrue(all(row["evidence"] is None for row in planned))
 
     def test_missing_malformed_or_duplicate_evidence_is_rejected(self) -> None:
         variants = (
