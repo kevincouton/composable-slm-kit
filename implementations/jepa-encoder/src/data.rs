@@ -147,14 +147,27 @@ fn validate_retrieval_record(record: &RetrievalRecord) -> Result<()> {
     Ok(())
 }
 
+fn sanitize_json_error(error: &serde_json::Error) -> &'static str {
+    let message = error.to_string();
+    if message.starts_with("unknown field") {
+        "unknown field"
+    } else if message.starts_with("unknown variant") {
+        "unknown variant"
+    } else {
+        "invalid record"
+    }
+}
+
 fn parse_jepa_line(path: &Path, line: usize, json: &str) -> Result<JepaRecord> {
-    let record = serde_json::from_str(json).map_err(|error| line_error(path, line, error))?;
+    let record = serde_json::from_str(json)
+        .map_err(|error| line_error(path, line, sanitize_json_error(&error)))?;
     validate_jepa_record(&record).map_err(|error| line_error(path, line, error))?;
     Ok(record)
 }
 
 fn parse_retrieval_line(path: &Path, line: usize, json: &str) -> Result<RetrievalRecord> {
-    let record = serde_json::from_str(json).map_err(|error| line_error(path, line, error))?;
+    let record = serde_json::from_str(json)
+        .map_err(|error| line_error(path, line, sanitize_json_error(&error)))?;
     validate_retrieval_record(&record).map_err(|error| line_error(path, line, error))?;
     Ok(record)
 }

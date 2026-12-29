@@ -90,6 +90,59 @@ fn malformed_records_have_file_line_without_record_echo() {
 }
 
 #[test]
+fn jepa_invalid_split_does_not_echo_value() {
+    let secret = "jepa-split-value-7f3a9c";
+    let json = format!(
+        "{{\"text\":\"ab\",\"context_spans\":[[0,1]],\"target_spans\":[[1,2]],\"split\":\"{secret}\"}}"
+    );
+    let error = parse_jepa_line(Path::new("fixture.jsonl"), 21, &json)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("fixture.jsonl:21"), "{error}");
+    assert!(!error.contains(secret), "{error}");
+}
+
+#[test]
+fn jepa_unknown_field_does_not_echo_name() {
+    let secret = "jepa-field-name-51bd82";
+    let json = format!(
+        "{{\"text\":\"ab\",\"context_spans\":[[0,1]],\"target_spans\":[[1,2]],\"split\":\"train\",\"{secret}\":1}}"
+    );
+    let error = parse_jepa_line(Path::new("fixture.jsonl"), 22, &json)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("fixture.jsonl:22"), "{error}");
+    assert!(error.contains("unknown field"), "{error}");
+    assert!(!error.contains(secret), "{error}");
+}
+
+#[test]
+fn retrieval_invalid_split_does_not_echo_value() {
+    let secret = "retrieval-split-value-64ce10";
+    let json =
+        format!("{{\"text\":\"ab\",\"span\":[0,1],\"label\":\"warm\",\"split\":\"{secret}\"}}");
+    let error = parse_retrieval_line(Path::new("fixture.jsonl"), 23, &json)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("fixture.jsonl:23"), "{error}");
+    assert!(!error.contains(secret), "{error}");
+}
+
+#[test]
+fn retrieval_unknown_field_does_not_echo_name() {
+    let secret = "retrieval-field-name-98af47";
+    let json = format!(
+        "{{\"text\":\"ab\",\"span\":[0,1],\"label\":\"warm\",\"split\":\"support\",\"{secret}\":1}}"
+    );
+    let error = parse_retrieval_line(Path::new("fixture.jsonl"), 24, &json)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("fixture.jsonl:24"), "{error}");
+    assert!(error.contains("unknown field"), "{error}");
+    assert!(!error.contains(secret), "{error}");
+}
+
+#[test]
 fn spans_overlap_and_retrieval_holdout_are_enforced() {
     let overlap =
         r#"{"text":"abcd","context_spans":[[0,2]],"target_spans":[[1,3]],"split":"train"}"#;
