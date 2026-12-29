@@ -193,6 +193,7 @@ impl TargetEncoder {
 }
 
 pub struct Jepa {
+    pub config: Config,
     pub context: Encoder,
     pub predictor: Predictor,
     pub target: TargetEncoder,
@@ -212,6 +213,7 @@ impl Jepa {
         let predictor = Predictor::new(&mut rng)?;
         let target = TargetEncoder::from_encoder(&context)?;
         Ok(Self {
+            config,
             context,
             predictor,
             target,
