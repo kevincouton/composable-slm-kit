@@ -159,6 +159,17 @@ impl TargetEncoder {
         )
     }
 
+    pub fn replace(&mut self, name: &str, value: Tensor) -> Result<()> {
+        match name {
+            "target.token_embedding" => self.token_embedding = value,
+            "target.position_embedding" => self.position_embedding = value,
+            "target.projection_weight" => self.projection_weight = value,
+            "target.projection_bias" => self.projection_bias = value,
+            _ => return Err(Error::new(format!("unknown target tensor {name}"))),
+        }
+        Ok(())
+    }
+
     pub fn named_tensors(&self) -> BTreeMap<String, Tensor> {
         BTreeMap::from([
             (

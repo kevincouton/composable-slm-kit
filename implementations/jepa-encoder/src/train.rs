@@ -1,4 +1,9 @@
-use crate::{Error, Result, model::Jepa, model::ensure_finite};
+use crate::{
+    Error, Result,
+    model::Jepa,
+    model::ensure_finite,
+    model::{Encoder, TargetEncoder},
+};
 use candle_core::{DType, Device, Tensor};
 use std::collections::BTreeMap;
 
@@ -12,6 +17,18 @@ pub fn mse(prediction: &Tensor, detached_target: &Tensor) -> Result<Tensor> {
     let loss = prediction.sub(detached_target)?.sqr()?.mean_all()?;
     ensure_finite(&loss, "MSE")?;
     Ok(loss)
+}
+
+pub fn update_target(context: &Encoder, target: &mut TargetEncoder, ema: f64) -> Result<()> {
+    for (name, variable) in context.named_parameters() {
+        let target_name = format!("target.{name}");
+        let previous = target.named_tensors().get(&target_name).unwrap().detach();
+        let updated = variable.as_tensor().detach();
+        let mixed = ((&previous * ema)? + (&updated * (1.0 - ema))?)?;
+        ensure_finite(&mixed, "EMA target")?;
+        target.replace(&target_name, mixed)?;
+    }
+    Ok(())
 }
 
 pub struct AdamW {
