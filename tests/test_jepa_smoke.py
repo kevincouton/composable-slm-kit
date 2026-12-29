@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,6 +11,44 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+BENCHMARK = ROOT / "implementations/jepa-encoder/scripts/benchmark.py"
+spec = spec_from_file_location("jepa_benchmark", BENCHMARK)
+module = module_from_spec(spec)
+assert spec is not None and spec.loader is not None
+spec.loader.exec_module(module)
+
+
+class JepaBenchmarkContractTests(unittest.TestCase):
+    def test_parse_elapsed_supports_gnu_time_formats(self) -> None:
+        self.assertEqual(module.parse_elapsed("0:01.25"), 1.25)
+        self.assertEqual(module.parse_elapsed("1:02:03.50"), 3723.5)
+
+    def test_parse_time_extracts_wall_seconds_and_maximum_rss(self) -> None:
+        captured = (
+            b"Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.25\n"
+            b"Maximum resident set size (kbytes): 17000\n"
+        )
+        self.assertEqual(module.parse_time(captured), (1.25, 17000))
+
+    def test_metric_specification_has_only_five_applicable_budgets(self) -> None:
+        labels = [metric["label"] for metric in module.METRICS]
+        self.assertEqual(len(labels), 5)
+        self.assertNotIn("Four-token generation median", labels)
+
+    def test_non_test_loc_excludes_nested_rust_test_modules(self) -> None:
+        source = ROOT / "implementations/jepa-encoder/src"
+        expected = 0
+        for path in source.glob("*.rs"):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            expected += next(
+                (
+                    index
+                    for index, line in enumerate(lines)
+                    if line.strip() == "#[cfg(test)]"
+                ),
+                len(lines),
+            )
+        self.assertEqual(module.non_test_rust_loc(), expected)
 
 
 class JepaSmokeTests(unittest.TestCase):
