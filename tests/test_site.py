@@ -21,8 +21,8 @@ from tools import generate_site
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT = "f2ae1241a77feb9552f008bdde0205b69a4cdda7"
 SCRATCH_DOCUMENT_COMMIT = "7ad10e56688a9969aec9d8b1c66d12a530c7e087"
-JEPA_SOURCE_COMMIT = "f5511b6631b1c7348f0368f1a615ce80673f6748"
-JEPA_DOCUMENT_COMMIT = "32dd71d48c419a268dedf1dcd06a5a0609033854"
+JEPA_SOURCE_COMMIT = "5f70455a5de60ea9e8c96563b2c98c5577b4179e"
+JEPA_DOCUMENT_COMMIT = "297e8fe784985ffc281373b052d4a5903da586b6"
 BINARY_SHA256 = "d3ac9afb51eccadb549bd2e575b93a2f257d8de044915f07c85d1c940bf750d3"
 VALID_PERF = f"""# Observed evidence
 
@@ -444,8 +444,8 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(jepa["evidence_document_commit"], JEPA_DOCUMENT_COMMIT)
         self.assertEqual(jepa["release_binary_sha256"], "7b13d59d9e2a0ee702e1f56f29da9f810ec37e9efec40fb8abe06768bb0af7d6")
         self.assertEqual(jepa["measurements"], {
-            "canonical_run_median_seconds": 0.26,
-            "worst_canonical_run_rss_mib": 5.5625,
+            "canonical_run_median_seconds": 0.28,
+            "worst_canonical_run_rss_mib": 5.640625,
             "release_binary_bytes": 4619328,
             "direct_runtime_crates": 5,
             "non_test_rust_loc": 2106,
@@ -975,8 +975,8 @@ class StaticPageTests(unittest.TestCase):
         expression = """({
             status: blueprintStatus({id: 'jepa-encoder', implementation_status: 'planned', evidence: null}),
             source: evidenceSourceUrl({
-                benchmark_source_commit: 'f5511b6631b1c7348f0368f1a615ce80673f6748',
-                evidence_document_commit: '32dd71d48c419a268dedf1dcd06a5a0609033854',
+                benchmark_source_commit: '5f70455a5de60ea9e8c96563b2c98c5577b4179e',
+                evidence_document_commit: '297e8fe784985ffc281373b052d4a5903da586b6',
                 document: 'implementations/jepa-encoder/docs/PERF.md'
             })
         })"""
@@ -984,7 +984,7 @@ class StaticPageTests(unittest.TestCase):
             self.run_javascript(expression),
             {
                 "status": "Planned · decision only · no observed evidence",
-                "source": "https://github.com/kevincouton/composable-slm-kit/blob/32dd71d48c419a268dedf1dcd06a5a0609033854/implementations/jepa-encoder/docs/PERF.md",
+                "source": "https://github.com/kevincouton/composable-slm-kit/blob/297e8fe784985ffc281373b052d4a5903da586b6/implementations/jepa-encoder/docs/PERF.md",
             },
         )
 
