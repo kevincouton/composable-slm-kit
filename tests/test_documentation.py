@@ -221,6 +221,9 @@ class ContinuousIntegrationTests(unittest.TestCase):
         self.assertIn("Run native smoke in fresh network namespace", workflow)
         smoke = read("implementations/scratch-toy-dialog/scripts/smoke.sh")
         self.assertIn("sudo -n unshare", smoke)
+        jepa_smoke = read("implementations/jepa-encoder/scripts/smoke.sh")
+        self.assertIn("sudo -n unshare", jepa_smoke)
+        self.assertIn("JEPA_ENCODER_UNSHARE_SUDO", jepa_smoke)
         native_test = read("implementations/scratch-toy-dialog/tests/workflow.rs")
         namespace_test = native_test.split("fn run_succeeds_with_network_disabled()", 1)[1]
         self.assertIn("sudo", namespace_test)
