@@ -568,49 +568,72 @@
       byId("component-list").replaceChildren(...rows);
     }
 
+    function evidenceRows(evidence) {
+      const m = evidence.measurements;
+      const rows = [
+        ["Canonical run median", `${m.canonical_run_median_seconds} s`, "10 runs after warmup"],
+        ["Worst canonical-run RSS", `${m.worst_canonical_run_rss_mib} MiB`, "recorded host"],
+        ["Release binary", `${m.release_binary_bytes.toLocaleString("en-US")} bytes`, "recorded source commit"],
+        ["Direct runtime crates", String(m.direct_runtime_crates), "release dependency count"],
+        ["Non-test Rust LOC", m.non_test_rust_loc.toLocaleString("en-US"), evidence.outcomes?.non_test_rust_loc || "recorded source"],
+      ];
+      if (evidence.implementation_id === "scratch-toy-dialog") {
+        rows.splice(1, 0, ["Four-token generation median", `${m.four_token_generation_median_seconds} s`, "startup included"]);
+      }
+      return rows;
+    }
+
     function renderEvidence(blueprints) {
-      const proven = blueprints.find((blueprint) => blueprint.evidence);
-      if (!proven) throw new Error("The proven native evidence record is missing.");
-      const evidence = proven.evidence;
-      const source = evidenceSourceUrl(evidence);
+      const proven = blueprints.filter((blueprint) => blueprint.evidence);
+      if (!proven.length) throw new Error("The proven native evidence record is missing.");
+      const source = evidenceSourceUrl(proven[0].evidence);
       for (const identifier of ("repository-test-source native-test-source smoke-source").split(" ")) {
         byId(identifier).href = source;
       }
 
-      const table = document.createElement("table");
-      table.append(makeElement("caption", "", `Observed native smoke timings · recorded ${evidence.recorded_date}`));
-      const head = document.createElement("thead");
-      const header = document.createElement("tr");
-      for (const label of ["Measurement", "Observed", "Scope"]) {
-        const cell = makeElement("th", "", label);
-        cell.scope = "col";
-        header.append(cell);
+      const articles = [];
+      for (const blueprint of proven) {
+        const evidence = blueprint.evidence;
+        const article = makeElement("article", "evidence-record");
+        article.id = `evidence-${blueprint.id}`;
+        const heading = makeElement("h3", "", blueprint.id.replaceAll("-", " "));
+        heading.id = `${article.id}-title`;
+        article.setAttribute("aria-labelledby", heading.id);
+        article.append(heading);
+        article.append(makeElement("p", "component-meta", `Recorded ${evidence.recorded_date}`));
+        const evidenceSource = makeElement("a", "card-source", "Observed evidence at exact source commit ↗");
+        evidenceSource.href = evidenceSourceUrl(evidence);
+        article.append(evidenceSource);
+
+        const table = document.createElement("table");
+        table.append(makeElement("caption", "", `Observed native smoke timings · recorded ${evidence.recorded_date}`));
+        const head = document.createElement("thead");
+        const header = document.createElement("tr");
+        for (const label of ["Measurement", "Observed", "Scope"]) {
+          const cell = makeElement("th", "", label);
+          cell.scope = "col";
+          header.append(cell);
+        }
+        head.append(header);
+        table.append(head);
+        const body = document.createElement("tbody");
+        const rows = evidenceRows(evidence);
+        for (const values of rows) {
+          const row = document.createElement("tr");
+          values.forEach((value, index) => {
+            const cell = makeElement(index === 0 ? "th" : "td", index === 1 ? "numeric" : "", value);
+            if (index === 0) {
+              cell.scope = "row";
+            }
+            row.append(cell);
+          });
+          body.append(row);
+        }
+        table.append(body);
+        article.append(table);
+        articles.push(article);
       }
-      head.append(header);
-      table.append(head);
-      const body = document.createElement("tbody");
-      const measurements = evidence.measurements;
-      const rows = [
-        ["Canonical run median", `${measurements.canonical_run_median_seconds} s`, "10 runs after warmup"],
-        ["Four-token generation median", `${measurements.four_token_generation_median_seconds} s`, "startup included"],
-        ["Worst canonical-run RSS", `${measurements.worst_canonical_run_rss_mib} MiB`, "recorded host"],
-        ["Release binary", `${measurements.release_binary_bytes.toLocaleString("en-US")} bytes`, "recorded source commit"],
-        ["Direct runtime crates", String(measurements.direct_runtime_crates), "release dependency count"],
-        ["Non-test Rust LOC", measurements.non_test_rust_loc.toLocaleString("en-US"), "target missed; disclosed in source"],
-      ];
-      for (const values of rows) {
-        const row = document.createElement("tr");
-        values.forEach((value, index) => {
-          const cell = makeElement(index === 0 ? "th" : "td", index === 1 ? "numeric" : "", value);
-          if (index === 0) {
-            cell.scope = "row";
-          }
-          row.append(cell);
-        });
-        body.append(row);
-      }
-      table.append(body);
-      byId("evidence-table").replaceChildren(table);
+      byId("evidence-table").replaceChildren(...articles);
       byId("evidence-table").setAttribute("aria-busy", "false");
     }
 

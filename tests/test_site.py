@@ -542,6 +542,27 @@ class StaticPageTests(unittest.TestCase):
         self.assertIn('./data.json', fallback)
         self.assertIn("Open the project on GitHub", " ".join(self.parser.text))
 
+    def test_renderer_iterates_every_proven_record(self) -> None:
+        renderer = self.script.split("function renderEvidence", 1)[1].split("function populateFilters", 1)[0]
+        self.assertIn("blueprints.filter((blueprint) => blueprint.evidence)", renderer)
+        self.assertIn("for (const blueprint of proven)", renderer)
+        self.assertNotIn("blueprints.find", renderer)
+        self.assertIn('article.id = `evidence-${blueprint.id}`', renderer)
+
+    def test_evidence_rows_are_variant_specific(self) -> None:
+        base = {"canonical_run_median_seconds": 1.0, "worst_canonical_run_rss_mib": 20.0,
+            "release_binary_bytes": 1000, "direct_runtime_crates": 5, "non_test_rust_loc": 900}
+        expression = f"""({{
+            jepa: evidenceRows({{implementation_id: 'jepa-encoder', measurements: {json.dumps(base)}}}).map(row => row[0]),
+            scratch: evidenceRows({{implementation_id: 'scratch-toy-dialog', measurements: {{
+                ...{json.dumps(base)}, four_token_generation_median_seconds: 0.05
+            }}}}).map(row => row[0])
+        }})"""
+        result = self.run_javascript(expression)
+        self.assertEqual(len(result["jepa"]), 5)
+        self.assertNotIn("Four-token generation median", result["jepa"])
+        self.assertEqual(len(result["scratch"]), 6)
+
     def test_dynamic_measurement_rows_use_scoped_row_headers(self) -> None:
         renderer = self.script.split("for (const values of rows) {", 1)[1].split(
             "table.append(body);", 1
