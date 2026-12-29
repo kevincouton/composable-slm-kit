@@ -16,7 +16,7 @@ BLUEPRINTS = "blueprints/archetypes.json"
 MANIFEST = "implementations/manifest.json"
 OUTPUT = "docs/data.json"
 INTEGER_PATTERN = r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"
-
+DECIMAL = r"[0-9]+(?:\.[0-9]+)?"
 
 def _load(root: Path, relative: str) -> dict[str, Any]:
     try:
@@ -55,18 +55,6 @@ def _full_line_value(lines: list[str], prefix: str, pattern: str, label: str) ->
     return values[0]
 
 
-def _measurement(
-    lines: list[str],
-    label: str,
-    value_pattern: str,
-    convert: Callable[[str], int | float],
-) -> int | float:
-    prefix = f"| {label} | "
-    pattern = rf"\| {re.escape(label)} \| ({value_pattern}) \|[^|]*\|[^|]*\|"
-    value = _full_line_value(lines, prefix, pattern, label)
-    return convert(value)
-
-
 def _integer(value: str) -> int:
     if re.fullmatch(INTEGER_PATTERN, value) is None:
         raise ValueError(f"malformed integer measurement: {value!r}")
@@ -77,9 +65,67 @@ def _decimal(value: str) -> float:
     return float(value.split(" ", 1)[0])
 
 
-def parse_perf(text: str, document: str) -> dict[str, Any]:
-    """Parse only exact full-line labels and labeled measurement rows."""
+COMMON_METRICS = (
+    ("canonical_run_median_seconds", "Canonical run median", rf"{DECIMAL} s", _decimal),
+    ("worst_canonical_run_rss_mib", "Worst canonical-run RSS", rf"{DECIMAL} MiB", _decimal),
+    (
+        "release_binary_bytes",
+        "Release binary",
+        rf"{INTEGER_PATTERN} bytes \({DECIMAL} MiB\)",
+        lambda value: _integer(value.split(" ", 1)[0]),
+    ),
+    ("direct_runtime_crates", "Direct runtime crates", INTEGER_PATTERN, _integer),
+    ("non_test_rust_loc", "Non-test Rust LOC", INTEGER_PATTERN, _integer),
+)
+SCRATCH_METRICS = COMMON_METRICS[:1] + (
+    (
+        "four_token_generation_median_seconds",
+        "Four-token generation median",
+        rf"{DECIMAL} s",
+        _decimal,
+    ),
+) + COMMON_METRICS[1:]
+VARIANT_METRICS = {"scratch-toy-dialog": SCRATCH_METRICS, "jepa-encoder": COMMON_METRICS}
+
+
+def _measurement(
+    lines: list[str],
+    label: str,
+    value_pattern: str,
+    convert: Callable[[str], int | float],
+) -> tuple[int | float, str]:
+    prefix = f"| {label} | "
+    outcome_pattern = r"(?:pass|miss|\*\*pass\*\*|\*\*miss\*\*)"
+    pattern = (
+        rf"\| {re.escape(label)} \| ({value_pattern}) \|[^|]*\| "
+        rf"({outcome_pattern}) \|"
+    )
+    values = []
+    for line in lines:
+        if not line.startswith(prefix):
+            continue
+        match = re.fullmatch(pattern, line)
+        if match is None:
+            raise ValueError(f"PERF.md: malformed {label}")
+        values.append((match.group(1), match.group(2)))
+    if len(values) != 1:
+        problem = "missing" if not values else "duplicate"
+        raise ValueError(f"PERF.md: {problem} {label}")
+    value, outcome = values[0]
+    return convert(value), outcome.removeprefix("**").removesuffix("**")
+
+
+def parse_perf(text: str, document: str, implementation_id: str) -> dict[str, Any]:
+    """Parse exact provenance labels and the selected variant's measurement rows."""
+    try:
+        metrics = VARIANT_METRICS[implementation_id]
+    except KeyError as error:
+        raise ValueError(f"unknown proven variant {implementation_id!r}") from error
     lines = text.splitlines()
+    applicable = {key for key, _label, _pattern, _convert in metrics}
+    for key, label, _pattern, _convert in SCRATCH_METRICS:
+        if key not in applicable and any(line.startswith(f"| {label} | ") for line in lines):
+            raise ValueError(f"PERF.md: {label} is not valid for {implementation_id}")
     commit = _full_line_value(
         lines,
         "- **Benchmark source commit:**",
@@ -98,36 +144,18 @@ def parse_perf(text: str, document: str) -> dict[str, Any]:
         r"Date: ([0-9]{4}-[0-9]{2}-[0-9]{2})\..*",
         "recorded date",
     )
-    decimal = r"[0-9]+(?:\.[0-9]+)?"
-    measurements = {
-        "canonical_run_median_seconds": _measurement(
-            lines, "Canonical run median", rf"{decimal} s", _decimal
-        ),
-        "four_token_generation_median_seconds": _measurement(
-            lines, "Four-token generation median", rf"{decimal} s", _decimal
-        ),
-        "worst_canonical_run_rss_mib": _measurement(
-            lines, "Worst canonical-run RSS", rf"{decimal} MiB", _decimal
-        ),
-        "release_binary_bytes": _measurement(
-            lines,
-            "Release binary",
-            rf"{INTEGER_PATTERN} bytes \({decimal} MiB\)",
-            lambda value: _integer(value.split(" ", 1)[0]),
-        ),
-        "direct_runtime_crates": _measurement(
-            lines, "Direct runtime crates", INTEGER_PATTERN, _integer
-        ),
-        "non_test_rust_loc": _measurement(
-            lines, "Non-test Rust LOC", INTEGER_PATTERN, _integer
-        ),
+    parsed = {
+        key: _measurement(lines, label, value_pattern, convert)
+        for key, label, value_pattern, convert in metrics
     }
     return {
+        "implementation_id": implementation_id,
         "document": document,
         "recorded_date": recorded_date,
         "benchmark_source_commit": commit,
         "release_binary_sha256": binary_sha256,
-        "measurements": measurements,
+        "measurements": {key: value for key, (value, _outcome) in parsed.items()},
+        "outcomes": {key: outcome for key, (_value, outcome) in parsed.items()},
     }
 
 
@@ -179,7 +207,7 @@ def build_data(root: Path | str | None = None) -> dict[str, Any]:
                 text = (repository / document).read_text(encoding="utf-8")
             except (OSError, UnicodeError) as error:
                 raise ValueError(f"cannot read {document}: {error}") from error
-            evidence = parse_perf(text, document)
+            evidence = parse_perf(text, document, blueprint["id"])
         else:
             raise ValueError(
                 f"blueprint {blueprint['id']!r}: unsupported status pair {status_pair!r}"

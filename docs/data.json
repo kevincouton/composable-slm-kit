@@ -9,6 +9,7 @@
       "evidence": {
         "benchmark_source_commit": "f2ae1241a77feb9552f008bdde0205b69a4cdda7",
         "document": "implementations/scratch-toy-dialog/docs/PERF.md",
+        "implementation_id": "scratch-toy-dialog",
         "measurements": {
           "canonical_run_median_seconds": 2.58,
           "direct_runtime_crates": 5,
@@ -16,6 +17,14 @@
           "non_test_rust_loc": 2729,
           "release_binary_bytes": 4928120,
           "worst_canonical_run_rss_mib": 16.86
+        },
+        "outcomes": {
+          "canonical_run_median_seconds": "pass",
+          "direct_runtime_crates": "pass",
+          "four_token_generation_median_seconds": "pass",
+          "non_test_rust_loc": "miss",
+          "release_binary_bytes": "pass",
+          "worst_canonical_run_rss_mib": "pass"
         },
         "recorded_date": "2026-12-29",
         "release_binary_sha256": "d3ac9afb51eccadb549bd2e575b93a2f257d8de044915f07c85d1c940bf750d3"

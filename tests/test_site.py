@@ -38,6 +38,22 @@ Inline decoy commit `{"a" * 40}` and binary `{"b" * 64}` are not labels.
 """
 
 
+VALID_JEPA_PERF = f"""# Observed JEPA evidence
+
+Date: 2026-12-29. Toy mechanics only.
+- **Benchmark source commit:** `{COMMIT}` (`fixture commit`). Clean worktree.
+- **Release binary SHA-256:** `{BINARY_SHA256}`.
+
+| Measurement | Observed | Target | Result |
+| --- | ---: | ---: | --- |
+| Canonical run median | 0.42 s | ≤5 s | pass |
+| Worst canonical-run RSS | 15.25 MiB | ≤64 MiB | pass |
+| Release binary | 4,100,000 bytes (3.91 MiB) | ≤32 MiB | pass |
+| Direct runtime crates | 5 | ≤8 | pass |
+| Non-test Rust LOC | 900 | ≤1,500 | pass |
+"""
+
+
 def load(relative: str) -> dict:
     return json.loads((ROOT / relative).read_text(encoding="utf-8"))
 
@@ -92,6 +108,36 @@ def make_repository(root: Path, perf: str = VALID_PERF) -> None:
     evidence.parent.mkdir(parents=True, exist_ok=True)
     evidence.write_text(perf, encoding="utf-8")
     (root / "docs").mkdir(exist_ok=True)
+
+
+def make_two_proven_repository(root: Path, scratch_perf: str, jepa_perf: str) -> None:
+    make_repository(root, scratch_perf)
+    for relative, collection in (
+        ("blueprints/archetypes.json", "archetypes"),
+        ("implementations/manifest.json", "implementations"),
+    ):
+        path = root / relative
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        row = next(
+            row for row in payload[collection]
+            if row["id" if collection == "archetypes" else "archetype"] == "jepa-encoder"
+        )
+        row["implementation_status" if collection == "archetypes" else "status"] = (
+            "implemented" if collection == "archetypes" else "proven"
+        )
+        path.write_text(json.dumps(payload), encoding="utf-8")
+    perf = root / "implementations/jepa-encoder/docs/PERF.md"
+    perf.parent.mkdir(parents=True)
+    perf.write_text(jepa_perf, encoding="utf-8")
+
+
+def replace_measurement_row(text: str, label: str, observed: str, result: str = "pass") -> str:
+    return re.sub(
+        rf"^\| {re.escape(label)} \|.*$",
+        f"| {label} | {observed} | synthetic target | {result} |",
+        text,
+        flags=re.MULTILINE,
+    )
 
 
 class SiteDataTests(unittest.TestCase):
@@ -152,6 +198,7 @@ class SiteDataTests(unittest.TestCase):
     def test_exact_commit_binary_provenance_and_measurements(self) -> None:
         data = generate_site.build_data()
         evidence = data["blueprints"][0]["evidence"]
+        self.assertEqual(evidence["implementation_id"], "scratch-toy-dialog")
         self.assertEqual(evidence["benchmark_source_commit"], COMMIT)
         self.assertEqual(evidence["release_binary_sha256"], BINARY_SHA256)
         self.assertEqual(evidence["recorded_date"], "2026-12-29")
@@ -170,6 +217,56 @@ class SiteDataTests(unittest.TestCase):
                 "non_test_rust_loc": 2729,
             },
         )
+        self.assertEqual(
+            evidence["outcomes"],
+            {
+                "canonical_run_median_seconds": "pass",
+                "four_token_generation_median_seconds": "pass",
+                "worst_canonical_run_rss_mib": "pass",
+                "release_binary_bytes": "pass",
+                "direct_runtime_crates": "pass",
+                "non_test_rust_loc": "miss",
+            },
+        )
+
+    def test_jepa_perf_has_five_applicable_metrics_without_generation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            make_repository(root)
+            perf = root / "implementations/jepa-encoder/docs/PERF.md"
+            perf.parent.mkdir(parents=True)
+            perf.write_text(VALID_JEPA_PERF, encoding="utf-8")
+            evidence = generate_site.parse_perf(
+                VALID_JEPA_PERF,
+                "implementations/jepa-encoder/docs/PERF.md",
+                "jepa-encoder",
+            )
+            self.assertEqual(evidence["implementation_id"], "jepa-encoder")
+            self.assertEqual(len(evidence["measurements"]), 5)
+            self.assertNotIn("four_token_generation_median_seconds", evidence["measurements"])
+            self.assertEqual(evidence["outcomes"]["canonical_run_median_seconds"], "pass")
+            self.assertEqual(
+                evidence["measurements"],
+                {
+                    "canonical_run_median_seconds": 0.42,
+                    "worst_canonical_run_rss_mib": 15.25,
+                    "release_binary_bytes": 4100000,
+                    "direct_runtime_crates": 5,
+                    "non_test_rust_loc": 900,
+                },
+            )
+
+    def test_two_proven_variants_keep_independent_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            make_two_proven_repository(root, VALID_PERF, VALID_JEPA_PERF)
+            data = generate_site.build_data(root)
+            evidence = {row["id"]: row["evidence"] for row in data["blueprints"]}
+            self.assertEqual(len(evidence["scratch-toy-dialog"]["measurements"]), 6)
+            self.assertEqual(len(evidence["jepa-encoder"]["measurements"]), 5)
+            self.assertEqual(evidence["scratch-toy-dialog"]["implementation_id"], "scratch-toy-dialog")
+            self.assertEqual(evidence["jepa-encoder"]["implementation_id"], "jepa-encoder")
+            self.assertEqual(evidence["jepa-encoder"]["outcomes"]["non_test_rust_loc"], "pass")
 
     def test_only_anchored_full_line_perf_labels_are_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -193,32 +290,88 @@ class SiteDataTests(unittest.TestCase):
             self.assertIsNone(blueprint["evidence"])
 
     def test_missing_malformed_or_duplicate_evidence_is_rejected(self) -> None:
-        cases = {
-            "missing commit": VALID_PERF.replace(
-                f"- **Benchmark source commit:** `{COMMIT}` (`fixture commit`). Clean worktree.\n", ""
-            ),
-            "short commit": VALID_PERF.replace(COMMIT, COMMIT[:39]),
-            "duplicate commit": VALID_PERF.replace(
-                "- **Release binary SHA-256:**",
-                f"- **Benchmark source commit:** `{COMMIT}`\n- **Release binary SHA-256:**",
-            ),
-            "invalid binary": VALID_PERF.replace(BINARY_SHA256, "z" * 64),
-            "missing measurement": VALID_PERF.replace(
-                "| Canonical run median | 2.58 s | ≤5 s | pass |\n", ""
-            ),
-            "malformed measurement": VALID_PERF.replace(
-                "| Release binary | 4,928,120 bytes", "| Release binary | many bytes"
-            ),
-            "malformed comma grouping": VALID_PERF.replace(
-                "4,928,120 bytes", "4,89,4,256 bytes"
-            ),
-        }
-        for name, perf in cases.items():
-            with self.subTest(case=name), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                make_repository(root, perf)
-                with self.assertRaises(ValueError):
-                    generate_site.build_data(root)
+        variants = (
+            ("scratch-toy-dialog", VALID_PERF, "implementations/scratch-toy-dialog/docs/PERF.md"),
+            ("jepa-encoder", VALID_JEPA_PERF, "implementations/jepa-encoder/docs/PERF.md"),
+        )
+        for implementation_id, valid_perf, document in variants:
+            canonical_row = next(
+                line for line in valid_perf.splitlines()
+                if line.startswith("| Canonical run median | ")
+            )
+            cases = {
+                "missing commit": valid_perf.replace(
+                    f"- **Benchmark source commit:** `{COMMIT}` (`fixture commit`). Clean worktree.\n", ""
+                ),
+                "short commit": valid_perf.replace(COMMIT, COMMIT[:39]),
+                "duplicate commit": valid_perf.replace(
+                    "- **Release binary SHA-256:**",
+                    f"- **Benchmark source commit:** `{COMMIT}`\n- **Release binary SHA-256:**",
+                ),
+                "invalid binary": valid_perf.replace(BINARY_SHA256, "z" * 64),
+                "duplicate binary": valid_perf.replace(
+                    "| Measurement |",
+                    f"- **Release binary SHA-256:** `{BINARY_SHA256}`.\n\n| Measurement |",
+                ),
+                "missing date": valid_perf.replace("Date: 2026-12-29. Toy mechanics only.\n", ""),
+                "malformed date": valid_perf.replace("Date: 2026-12-29.", "Date: 29-12-2026."),
+                "missing measurement": valid_perf.replace(canonical_row + "\n", ""),
+                "duplicate measurement": valid_perf.replace(canonical_row, canonical_row + "\n" + canonical_row),
+                "malformed measurement": replace_measurement_row(valid_perf, "Release binary", "many bytes"),
+                "malformed comma grouping": replace_measurement_row(
+                    valid_perf, "Release binary", "4,89,4,256 bytes (3.91 MiB)"
+                ),
+                "unanchored measurement label": valid_perf.replace(canonical_row, "decoy " + canonical_row),
+                "missing result": replace_measurement_row(valid_perf, "Canonical run median", "0.42 s", ""),
+                "unknown outcome": replace_measurement_row(valid_perf, "Canonical run median", "0.42 s", "passed"),
+                "uppercase outcome": replace_measurement_row(valid_perf, "Canonical run median", "0.42 s", "PASS"),
+            }
+            if implementation_id == "scratch-toy-dialog":
+                generation_row = next(
+                    line for line in valid_perf.splitlines()
+                    if line.startswith("| Four-token generation median | ")
+                )
+                cases["missing generation"] = valid_perf.replace(generation_row + "\n", "")
+            for name, perf in cases.items():
+                with self.subTest(implementation=implementation_id, case=name):
+                    with self.assertRaises(ValueError):
+                        generate_site.parse_perf(perf, document, implementation_id)
+
+    def test_inline_measurement_decoys_do_not_replace_anchored_rows(self) -> None:
+        for implementation_id, valid_perf in (
+            ("scratch-toy-dialog", VALID_PERF),
+            ("jepa-encoder", VALID_JEPA_PERF),
+        ):
+            with self.subTest(implementation=implementation_id):
+                canonical_row = next(
+                    line for line in valid_perf.splitlines()
+                    if line.startswith("| Canonical run median | ")
+                )
+                decoy = canonical_row.replace("Canonical run median", "Inline canonical run median")
+                evidence = generate_site.parse_perf(
+                    valid_perf.replace(canonical_row, decoy + "\n" + canonical_row),
+                    f"implementations/{implementation_id}/docs/PERF.md",
+                    implementation_id,
+                )
+                self.assertIn("canonical_run_median_seconds", evidence["measurements"])
+
+    def test_unknown_proven_variant_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "unknown.*variant"):
+            generate_site.parse_perf(
+                VALID_PERF,
+                "implementations/unknown-variant/docs/PERF.md",
+                "unknown-variant",
+            )
+
+    def test_jepa_rejects_generation_measurement(self) -> None:
+        generation_row = "| Four-token generation median | 0.05 s | ≤0.100 s | pass |\n"
+        perf = VALID_JEPA_PERF.replace("| Worst canonical-run RSS |", generation_row + "| Worst canonical-run RSS |")
+        with self.assertRaisesRegex(ValueError, "generation"):
+            generate_site.parse_perf(
+                perf,
+                "implementations/jepa-encoder/docs/PERF.md",
+                "jepa-encoder",
+            )
 
     def test_deterministic_formatting(self) -> None:
         first = generate_site.build_data()
