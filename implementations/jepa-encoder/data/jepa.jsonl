@@ -1,0 +1,12 @@
+{"text":"The berry is red.","context_spans":[[4,9]],"target_spans":[[13,16]],"split":"train"}
+{"text":"The leaf is green.","context_spans":[[4,8]],"target_spans":[[12,17]],"split":"train"}
+{"text":"The sky is blue.","context_spans":[[4,7]],"target_spans":[[11,15]],"split":"train"}
+{"text":"The sun is yellow.","context_spans":[[4,7]],"target_spans":[[11,17]],"split":"train"}
+{"text":"A ripe tomato is red.","context_spans":[[7,13]],"target_spans":[[17,20]],"split":"train"}
+{"text":"A fresh leaf is green.","context_spans":[[8,12]],"target_spans":[[16,21]],"split":"train"}
+{"text":"A clear sky is blue.","context_spans":[[8,11]],"target_spans":[[15,19]],"split":"train"}
+{"text":"Red and blue make purple.","context_spans":[[0,3],[8,12]],"target_spans":[[18,24]],"split":"train"}
+{"text":"The cherry is red.","context_spans":[[4,10]],"target_spans":[[14,17]],"split":"holdout"}
+{"text":"The grass is green.","context_spans":[[4,9]],"target_spans":[[13,18]],"split":"holdout"}
+{"text":"The ocean is blue.","context_spans":[[4,9]],"target_spans":[[13,17]],"split":"holdout"}
+{"text":"The corn is yellow.","context_spans":[[4,8]],"target_spans":[[12,18]],"split":"holdout"}
