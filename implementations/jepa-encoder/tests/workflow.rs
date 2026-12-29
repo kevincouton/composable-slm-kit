@@ -6,16 +6,19 @@ use jepa_encoder::{
     artifact::load_checkpoint,
     data::{Compatibility, load_bundled},
 };
+use serde_json::Value;
 use std::{
     fs,
+    path::Path,
     process::{Command, Output},
 };
 
+fn binary() -> &'static str {
+    env!("CARGO_BIN_EXE_jepa-encoder")
+}
+
 fn invoke(arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_jepa-encoder"))
-        .args(arguments)
-        .output()
-        .unwrap()
+    Command::new(binary()).args(arguments).output().unwrap()
 }
 
 fn bundled_compatibility() -> Compatibility {
@@ -67,6 +70,58 @@ fn two_canonical_runs_match_evaluation_bytes_and_model_tensors() {
                 .unwrap(),
             "{name}"
         );
+    }
+}
+
+fn read_json(path: impl AsRef<Path>) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn run_succeeds_with_network_disabled() {
+    let directory = TempDir::new();
+    let output = directory.join("offline");
+    let direct = Command::new("unshare")
+        .args(["-n", binary(), "run", "--output"])
+        .arg(&output)
+        .args(["--steps", "1"])
+        .env("OMP_NUM_THREADS", "2")
+        .output()
+        .expect("network isolation is mandatory: failed to launch unshare");
+    let direct_stderr = String::from_utf8_lossy(&direct.stderr);
+    let mut actual_output = output.clone();
+    let result = if !direct.status.success()
+        && (direct_stderr.contains("Operation not permitted")
+            || direct_stderr.contains("Permission denied"))
+    {
+        actual_output = directory.join("offline-sudo");
+        Command::new("sudo")
+            .args(["-n", "unshare", "-n", binary(), "run", "--output"])
+            .arg(&actual_output)
+            .args(["--steps", "1"])
+            .env("OMP_NUM_THREADS", "2")
+            .output()
+            .expect("network isolation is mandatory: failed to launch sudo unshare")
+    } else {
+        direct
+    };
+    assert!(
+        result.status.success(),
+        "network isolation is mandatory: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let evaluation: Value = read_json(actual_output.join("evaluation.json"));
+    assert_eq!(evaluation["loss_records"].as_array().unwrap().len(), 1);
+    assert_eq!(evaluation["parameter_counts"]["total"], 6_016);
+    assert_eq!(evaluation["parameter_counts"]["trainable"], 3_096);
+    assert_eq!(evaluation["config"]["optimizer_steps"], 1);
+
+    let summary: Value = read_json(actual_output.join("summary.json"));
+    assert_eq!(summary["steps"], 1);
+    assert_eq!(summary["config"]["optimizer_steps"], 1);
+    for name in ["jepa.safetensors", "evaluation.json", "summary.json"] {
+        assert!(actual_output.join(name).is_file(), "missing {name}");
     }
 }
 
