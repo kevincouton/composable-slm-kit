@@ -35,10 +35,14 @@ fn invalid(message: impl Into<String>) -> Error {
 }
 
 fn value<'a>(arguments: &'a [String], index: usize, flag: &str) -> Result<&'a str> {
-    arguments
+    let value = arguments
         .get(index + 1)
         .map(String::as_str)
-        .ok_or_else(|| invalid(format!("{flag} requires a value")))
+        .ok_or_else(|| invalid(format!("{flag} requires a value")))?;
+    if value.starts_with('-') {
+        return Err(invalid(format!("{flag} requires a value")));
+    }
+    Ok(value)
 }
 
 fn positive_integer(raw: &str, flag: &str) -> Result<usize> {

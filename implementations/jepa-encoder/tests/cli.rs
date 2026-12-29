@@ -261,3 +261,89 @@ fn operational_errors_also_have_empty_stdout_and_exit_two() {
     assert!(output.join("summary.json").is_file());
     assert_eq!(fs::read_dir(&output).unwrap().count(), 3);
 }
+
+fn assert_missing_value(result: &Output, flag: &str) {
+    assert_cli_error(result, &["option-like value after", flag]);
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains(&format!("{flag} requires a value")),
+        "{flag}: unexpected stderr: {stderr}"
+    );
+}
+
+#[test]
+fn run_output_rejects_duplicate_and_unknown_option_tokens_as_values() {
+    let directory = TempDir::new();
+    for option in ["--output", "--unknown"] {
+        let result = invoke_in(
+            &directory.join(""),
+            &["run", "--output", option, "--steps", "1"],
+        );
+        assert_missing_value(&result, "--output");
+    }
+}
+
+#[test]
+fn run_steps_rejects_duplicate_and_unknown_option_tokens_as_values() {
+    for option in ["--steps", "--unknown"] {
+        let result = invoke(&["run", "--steps", option]);
+        assert_missing_value(&result, "--steps");
+    }
+}
+
+#[test]
+fn encode_text_rejects_duplicate_and_unknown_option_tokens_as_values() {
+    let directory = TempDir::new();
+    let checkpoint = run_once(&directory, 1).join("jepa.safetensors");
+    for option in ["--text", "--unknown"] {
+        let result = invoke(&[
+            "encode",
+            checkpoint.to_str().unwrap(),
+            "--text",
+            option,
+            "--start",
+            "0",
+            "--end",
+            "6",
+        ]);
+        assert_missing_value(&result, "--text");
+    }
+}
+
+#[test]
+fn encode_start_rejects_duplicate_and_unknown_option_tokens_as_values() {
+    let directory = TempDir::new();
+    let checkpoint = run_once(&directory, 1).join("jepa.safetensors");
+    for option in ["--start", "--unknown"] {
+        let result = invoke(&[
+            "encode",
+            checkpoint.to_str().unwrap(),
+            "--text",
+            "abc",
+            "--start",
+            option,
+            "--end",
+            "1",
+        ]);
+        assert_missing_value(&result, "--start");
+    }
+}
+
+#[test]
+fn encode_end_rejects_duplicate_and_unknown_option_tokens_as_values() {
+    let directory = TempDir::new();
+    let checkpoint = run_once(&directory, 1).join("jepa.safetensors");
+    for option in ["--end", "--unknown"] {
+        let result = invoke(&[
+            "encode",
+            checkpoint.to_str().unwrap(),
+            "--text",
+            "abc",
+            "--start",
+            "0",
+            "--end",
+            option,
+        ]);
+        assert_missing_value(&result, "--end");
+    }
+}
