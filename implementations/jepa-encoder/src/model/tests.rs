@@ -417,3 +417,32 @@ fn forward_record_does_not_backpropagate_into_target_parameters() {
         );
     }
 }
+
+#[test]
+fn context_var_updates_cannot_mutate_target_storage() {
+    let model = Jepa::new(Config::canonical()).unwrap();
+    let before = model
+        .target
+        .named_tensors()
+        .into_iter()
+        .map(|(name, tensor)| {
+            (
+                name,
+                tensor.flatten_all().unwrap().to_vec1::<f32>().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    for (_, parameter) in model.context.named_parameters() {
+        let updated = Tensor::ones(parameter.dims(), DType::F32, &Device::Cpu).unwrap();
+        parameter.set(&updated).unwrap();
+    }
+    let targets = model.target.named_tensors();
+    for (name, expected) in before {
+        let actual = targets[&name]
+            .flatten_all()
+            .unwrap()
+            .to_vec1::<f32>()
+            .unwrap();
+        assert_eq!(actual, expected, "context update mutated {name}");
+    }
+}

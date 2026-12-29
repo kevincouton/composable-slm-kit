@@ -139,13 +139,13 @@ pub struct TargetEncoder {
 }
 
 impl TargetEncoder {
-    fn from_encoder(encoder: &Encoder) -> Self {
-        Self {
-            token_embedding: encoder.token_embedding.as_tensor().detach(),
-            position_embedding: encoder.position_embedding.as_tensor().detach(),
-            projection_weight: encoder.projection_weight.as_tensor().detach(),
-            projection_bias: encoder.projection_bias.as_tensor().detach(),
-        }
+    fn from_encoder(encoder: &Encoder) -> Result<Self> {
+        Ok(Self {
+            token_embedding: encoder.token_embedding.as_tensor().copy()?.detach(),
+            position_embedding: encoder.position_embedding.as_tensor().copy()?.detach(),
+            projection_weight: encoder.projection_weight.as_tensor().copy()?.detach(),
+            projection_bias: encoder.projection_bias.as_tensor().copy()?.detach(),
+        })
     }
 
     pub fn encode(&self, text: &str, span: Span) -> Result<Tensor> {
@@ -199,7 +199,7 @@ impl Jepa {
         let mut rng = OwnedRng::new(config.seed);
         let context = Encoder::new(&mut rng)?;
         let predictor = Predictor::new(&mut rng)?;
-        let target = TargetEncoder::from_encoder(&context);
+        let target = TargetEncoder::from_encoder(&context)?;
         Ok(Self {
             context,
             predictor,
